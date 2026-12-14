@@ -396,6 +396,27 @@ export function buildFurnitureMesh(item: PlacedItem, isSelected = false, hasColl
       break;
     }
 
+    case 'ceiling-light': {
+      const r = Math.min(w, d) / 2;
+      addCyl(group, r, r, h * 0.55, 0, h * 0.7, 0, accentMat, 24);
+      addCyl(group, r * 0.88, r * 0.88, h * 0.45, 0, h * 0.25, 0, mainMat, 24);
+      break;
+    }
+
+    case 'pendant-light': {
+      const r = Math.min(w, d) / 2;
+      addCyl(group, 0.012, 0.012, h * 0.62, 0, h * 0.69, 0, accentMat, 10);
+      addCyl(group, r * 0.35, r, h * 0.38, 0, h * 0.19, 0, mainMat, 20);
+      break;
+    }
+
+    case 'spotlight': {
+      const r = Math.min(w, d) / 2;
+      addCyl(group, r * 0.6, r * 0.6, h * 0.25, 0, h * 0.88, 0, accentMat, 16);
+      addCyl(group, r * 0.45, r * 0.75, h * 0.75, 0, h * 0.38, 0, mainMat, 16);
+      break;
+    }
+
     case 'air-purifier': {
       const r = Math.min(w, d) / 2;
       addCyl(group, r, r, h, 0, h / 2, 0, mainMat, 22);

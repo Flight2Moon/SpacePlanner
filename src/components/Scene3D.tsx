@@ -4,6 +4,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { detectCollisions } from '../utils/geometry';
 import { buildSpace3DGroup } from '../utils/meshBuilder';
+import {
+  computeSunSimulation,
+  computeWindSimulation,
+  isLightFixture,
+} from '../utils/environmentSim';
 import { Box, Eye, Layers, DoorOpen, DoorClosed } from 'lucide-react';
 
 export interface Scene3DHandle {
@@ -17,12 +22,21 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const spaceGroupRef = useRef<THREE.Group | null>(null);
+  const envGroupRef = useRef<THREE.Group | null>(null);
+  const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
+  const sunLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const windParticlesRef = useRef<{
+    meshes: THREE.Mesh[];
+    paths: THREE.Vector3[][];
+    speed: number;
+  } | null>(null);
 
   const room = usePlannerStore((s) => s.room);
   const items = usePlannerStore((s) => s.items);
   const openings = usePlannerStore((s) => s.openings);
   const selection = usePlannerStore((s) => s.selection);
   const wallCutaway = usePlannerStore((s) => s.wallCutaway);
+  const environment = usePlannerStore((s) => s.environment);
   const toggleWallCutaway = usePlannerStore((s) => s.toggleWallCutaway);
   const toggleAllDoors = usePlannerStore((s) => s.toggleAllDoors);
   const select = usePlannerStore((s) => s.select);
@@ -112,6 +126,7 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     // Lighting
     const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85);
     scene.add(hemi);
+    hemiLightRef.current = hemi;
 
     const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
     dirLight.position.set(cx + 5, 9, cz + 4);
@@ -125,6 +140,7 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     dirLight.shadow.camera.bottom = -10;
     dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
+    sunLightRef.current = dirLight;
 
     const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
     fillLight.position.set(-5, 4, -5);
@@ -190,8 +206,33 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     ro.observe(el);
 
     let rafId = 0;
+    let windClock = 0;
+    let lastTime = performance.now();
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Animate 3D wind particles smoothly along computed streamlines
+      const wp = windParticlesRef.current;
+      if (wp && wp.meshes.length > 0 && wp.paths.length > 0) {
+        windClock = (windClock + dt * (0.28 + wp.speed * 0.1)) % 1;
+        for (let i = 0; i < wp.meshes.length; i++) {
+          const path = wp.paths[i % wp.paths.length];
+          if (path.length < 2) continue;
+          const phaseOffset = Math.floor(i / wp.paths.length) / Math.max(1, Math.ceil(wp.meshes.length / wp.paths.length));
+          const t = (windClock + phaseOffset) % 1;
+          const segF = t * (path.length - 1);
+          const idx = Math.min(path.length - 2, Math.floor(segF));
+          const frac = segF - idx;
+          const pA = path[idx];
+          const pB = path[idx + 1];
+          wp.meshes[i].position.lerpVectors(pA, pB, frac);
+          wp.meshes[i].lookAt(pB);
+        }
+      }
+
       controls.update();
       renderer.render(scene, camera);
     };
@@ -234,6 +275,166 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     scene.add(nextGroup);
     spaceGroupRef.current = nextGroup;
   }, [room, items, openings, selection, collisionIds, wallCutaway]);
+
+  // Update 3D Environment Simulation (Sun, Interior Lights, 3D Wind Streamlines & Particles)
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const hemi = hemiLightRef.current;
+    const sunLight = sunLightRef.current;
+    if (!scene || !hemi || !sunLight) return;
+
+    if (envGroupRef.current) {
+      scene.remove(envGroupRef.current);
+      envGroupRef.current.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const mat = (obj as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
+    }
+    windParticlesRef.current = null;
+
+    const envGroup = new THREE.Group();
+    const cx = room.width / 200;
+    const cz = room.depth / 200;
+
+    // 1. Dynamic Sun & Daylight/Night Lighting
+    if (environment.sunEnabled) {
+      const sunSim = computeSunSimulation(room, openings, environment);
+      const dist = 12;
+      sunLight.position.set(
+        cx + sunSim.sunDir3D.x * dist,
+        Math.max(1.2, sunSim.sunDir3D.y * dist),
+        cz + sunSim.sunDir3D.z * dist
+      );
+      sunLight.color.set(sunSim.colorHex);
+      sunLight.intensity = 0.65 + sunSim.intensity * 1.35;
+      hemi.intensity = environment.nightMode ? 0.25 : 0.65;
+
+      // Translucent warm sunlight patches on the 3D floor
+      for (const patch of sunSim.sunPatches) {
+        if (patch.polygon.length < 3) continue;
+        const shape = new THREE.Shape();
+        patch.polygon.forEach((pt, idx) => {
+          const sx = pt.x * 0.01;
+          const sy = -pt.z * 0.01;
+          if (idx === 0) shape.moveTo(sx, sy);
+          else shape.lineTo(sx, sy);
+        });
+        shape.closePath();
+        const geo = new THREE.ShapeGeometry(shape);
+        const mat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(sunSim.colorHex),
+          transparent: true,
+          opacity: 0.22 + sunSim.intensity * 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = 0.008;
+        envGroup.add(mesh);
+      }
+    } else if (environment.lightingEnabled && environment.nightMode) {
+      // Night mode for dramatic interior lighting inspection
+      sunLight.intensity = 0.12;
+      hemi.intensity = 0.18;
+      scene.background = new THREE.Color('#020617');
+    } else {
+      sunLight.position.set(cx + 5, 9, cz + 4);
+      sunLight.color.set('#ffffff');
+      sunLight.intensity = 1.05;
+      hemi.intensity = 0.85;
+      scene.background = new THREE.Color('#0b1120');
+    }
+
+    // 2. Interior Light Fixtures (real Three.js PointLights + translucent light cones)
+    if (environment.lightingEnabled) {
+      const lightItems = items.filter(isLightFixture);
+      for (const item of lightItems) {
+        const lx = item.x * 0.01;
+        const lz = item.z * 0.01;
+        const ly = Math.max(0.4, (item.elevation + item.height * 0.4) * 0.01);
+
+        const intensity =
+          item.archetype === 'ceiling-light'
+            ? 3.2
+            : item.archetype === 'pendant-light'
+            ? 2.2
+            : 1.8;
+        const distance = item.archetype === 'ceiling-light' ? 7.5 : 4.8;
+
+        const ptLight = new THREE.PointLight(0xfff1c9, intensity, distance, 1.5);
+        ptLight.position.set(lx, ly, lz);
+        envGroup.add(ptLight);
+
+        // Translucent volumetric light cone illusion
+        const coneH = Math.max(0.5, ly - 0.05);
+        const coneR = item.archetype === 'ceiling-light' ? 1.5 : 0.9;
+        const coneGeo = new THREE.ConeGeometry(coneR, coneH, 24, 1, true);
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: environment.nightMode ? 0.16 : 0.09,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.set(lx, ly - coneH / 2, lz);
+        envGroup.add(cone);
+      }
+    }
+
+    // 3. 3D Wind Airflow Streamlines & Moving Air Particles
+    if (environment.windEnabled) {
+      const windSim = computeWindSimulation(room, items, openings, environment);
+      const paths3D: THREE.Vector3[][] = [];
+
+      for (const line of windSim.streamlines) {
+        if (line.points.length < 2) continue;
+        const pts3D = line.points.map(
+          (p, idx) =>
+            new THREE.Vector3(
+              p.x * 0.01,
+              1.05 + Math.sin(idx * 0.45) * 0.12,
+              p.z * 0.01
+            )
+        );
+        paths3D.push(pts3D);
+
+        const curve = new THREE.CatmullRomCurve3(pts3D);
+        const tubeGeo = new THREE.TubeGeometry(curve, Math.max(12, pts3D.length * 3), 0.014, 6, false);
+        const tubeMat = new THREE.MeshBasicMaterial({
+          color: line.isCrossFlow ? 0x38bdf8 : 0x7dd3fc,
+          transparent: true,
+          opacity: 0.45,
+        });
+        envGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      }
+
+      if (paths3D.length > 0) {
+        const meshes: THREE.Mesh[] = [];
+        const coneGeo = new THREE.ConeGeometry(0.055, 0.16, 8);
+        coneGeo.rotateX(Math.PI / 2); // align tip to +Z for lookAt
+        const coneMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+        const particlesPerPath = 3;
+        for (let k = 0; k < paths3D.length * particlesPerPath; k++) {
+          const m = new THREE.Mesh(coneGeo, coneMat);
+          envGroup.add(m);
+          meshes.push(m);
+        }
+        windParticlesRef.current = {
+          meshes,
+          paths: paths3D,
+          speed: environment.windSpeed,
+        };
+      }
+    }
+
+    scene.add(envGroup);
+    envGroupRef.current = envGroup;
+  }, [room, items, openings, environment]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-slate-950">

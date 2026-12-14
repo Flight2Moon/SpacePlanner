@@ -71,6 +71,9 @@ export type MeshArchetype =
   | 'plant'
   | 'kiosk'
   | 'floor-lamp'
+  | 'ceiling-light'
+  | 'pendant-light'
+  | 'spotlight'
   | 'pillar'
   | 'custom-box';
 
@@ -161,12 +164,33 @@ export interface InventoryItem extends PlacedItem {
   dispositionNote?: string;
 }
 
+export type SeasonType = 'spring' | 'summer' | 'autumn' | 'winter';
+
+export interface EnvironmentConfig {
+  /** Compass direction (degrees) that the TOP (north wall) of the floor plan faces:
+   *  0 = North (북향), 90 = East (동향), 180 = South (남향), 270 = West (서향) */
+  facingDeg: number;
+  sunEnabled: boolean;
+  /** Hour of day 6.0 to 19.5 */
+  timeOfDay: number;
+  season: SeasonType;
+  lightingEnabled: boolean;
+  /** Ambient darkness for interior light testing (0 = daylight, 1 = night) */
+  nightMode: boolean;
+  windEnabled: boolean;
+  /** Wind blowing FROM compass direction in degrees (0=N, 90=E, 180=S, 270=W) */
+  windFromDeg: number;
+  /** Wind speed 1..10 m/s */
+  windSpeed: number;
+}
+
 export interface SpaceStateData {
   room: RoomConfig;
   items: PlacedItem[];
   openings: WallOpening[];
   inventory?: InventoryItem[];
   rearrangeMode?: boolean;
+  environment?: EnvironmentConfig;
 }
 
 export interface RoomPreset {

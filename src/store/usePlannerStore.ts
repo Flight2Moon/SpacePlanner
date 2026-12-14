@@ -3,6 +3,7 @@ import { FURNITURE_CATALOG, ROOM_PRESETS } from '../data/catalog';
 import {
   CatalogItem,
   DoorType,
+  EnvironmentConfig,
   InventoryItem,
   LeftoverDisposition,
   MeshArchetype,
@@ -14,6 +15,18 @@ import {
   WallOpening,
   WallSide,
 } from '../types/space';
+
+export const DEFAULT_ENVIRONMENT: EnvironmentConfig = {
+  facingDeg: 180, // 도면 상단(북쪽 벽)이 정남향
+  sunEnabled: false,
+  timeOfDay: 11.5,
+  season: 'spring',
+  lightingEnabled: false,
+  nightMode: false,
+  windEnabled: false,
+  windFromDeg: 180,
+  windSpeed: 4,
+};
 import { clampOpeningOffset } from '../utils/geometry';
 
 const STORAGE_KEY = 'spaceplanner_state_v1';
@@ -56,6 +69,10 @@ function getShortBaseName(archetype: MeshArchetype, fallback: string): string {
   if (archetype === 'plant') return '화분';
   if (archetype === 'kiosk') return '키오스크';
   if (archetype === 'partition') return '파티션';
+  if (archetype === 'floor-lamp') return '스탠드 조명';
+  if (archetype === 'ceiling-light') return '천장 조명';
+  if (archetype === 'pendant-light') return '펜던트 조명';
+  if (archetype === 'spotlight') return '스포트라이트';
   if (archetype === 'custom-box') return '커스텀 가구';
   return fallback;
 }
@@ -89,6 +106,7 @@ function loadInitialState(): SpaceStateData {
           ...parsed,
           inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
           rearrangeMode: Boolean(parsed.rearrangeMode),
+          environment: { ...DEFAULT_ENVIRONMENT, ...(parsed.environment || {}) },
         };
       }
     }
@@ -99,6 +117,7 @@ function loadInitialState(): SpaceStateData {
     ...cloneState(ROOM_PRESETS[0].state),
     inventory: [],
     rearrangeMode: false,
+    environment: { ...DEFAULT_ENVIRONMENT },
   };
 }
 
@@ -121,6 +140,7 @@ interface PlannerStore {
   openings: WallOpening[];
   inventory: InventoryItem[];
   rearrangeMode: boolean;
+  environment: EnvironmentConfig;
   selection: SelectionTarget;
   unit: UnitType;
   viewMode: ViewMode;
@@ -142,6 +162,7 @@ interface PlannerStore {
   toggleDimensions: () => void;
   toggleWallCutaway: () => void;
   select: (target: SelectionTarget) => void;
+  updateEnvironment: (partial: Partial<EnvironmentConfig>) => void;
 
   updateRoom: (partial: Partial<RoomConfig>, commitHistory?: boolean) => void;
   loadPreset: (presetId: string) => void;
@@ -199,6 +220,7 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
       openings: nextData.openings,
       inventory: nextData.inventory ?? get().inventory,
       rearrangeMode: nextData.rearrangeMode ?? get().rearrangeMode,
+      environment: nextData.environment ?? get().environment,
     };
     persistState(normalized);
     set((s) => {
@@ -224,6 +246,7 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     openings: initial.openings,
     inventory: initial.inventory ?? [],
     rearrangeMode: initial.rearrangeMode ?? false,
+    environment: initial.environment ?? { ...DEFAULT_ENVIRONMENT },
     selection: null,
     unit: 'cm',
     viewMode: 'split',
@@ -244,6 +267,25 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     toggleDimensions: () => set((s) => ({ showDimensions: !s.showDimensions })),
     toggleWallCutaway: () => set((s) => ({ wallCutaway: !s.wallCutaway })),
     select: (selection) => set({ selection }),
+
+    updateEnvironment: (partial) => {
+      const s = get();
+      const nextEnv: EnvironmentConfig = { ...s.environment, ...partial };
+      const nextData: SpaceStateData = {
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+        environment: nextEnv,
+      };
+      persistState(nextData);
+      set((prev) => ({
+        environment: nextEnv,
+        lastChangeSource: 'local',
+        revision: prev.revision + 1,
+      }));
+    },
 
     updateRoom: (partial, commitHistory = true) => {
       const s = get();
@@ -740,6 +782,9 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         openings: cloned.openings,
         inventory: cloned.inventory ?? [],
         rearrangeMode: cloned.rearrangeMode ?? false,
+        environment: cloned.environment
+          ? { ...DEFAULT_ENVIRONMENT, ...cloned.environment }
+          : prev.environment,
         lastChangeSource: 'remote',
         revision: prev.revision + 1,
       }));
@@ -753,6 +798,7 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         openings: s.openings,
         inventory: s.inventory,
         rearrangeMode: s.rearrangeMode,
+        environment: s.environment,
       });
     },
   };

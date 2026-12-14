@@ -9,6 +9,7 @@ import { CollabModal } from './components/CollabModal';
 import { ExportModal } from './components/ExportModal';
 import { RearrangeTray } from './components/RearrangeTray';
 import { LeftoverConfirmModal } from './components/LeftoverConfirmModal';
+import { EnvironmentPanel } from './components/EnvironmentPanel';
 import { usePlannerStore } from './store/usePlannerStore';
 import { Collaborator } from './types/space';
 import { CollabManager, detectDeviceType } from './utils/collab';
@@ -38,6 +39,7 @@ export const App: React.FC = () => {
   const [collabOpen, setCollabOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [leftoverModalOpen, setLeftoverModalOpen] = useState(false);
+  const [envOpen, setEnvOpen] = useState(false);
 
   // Collab state
   const [collabStatus, setCollabStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
@@ -158,6 +160,8 @@ export const App: React.FC = () => {
         onOpenCollab={() => setCollabOpen(true)}
         onOpenExport={() => setExportOpen(true)}
         onRequestConfirmRearrange={() => setLeftoverModalOpen(true)}
+        envOpen={envOpen}
+        onToggleEnv={() => setEnvOpen((v) => !v)}
         collabConnected={collabStatus === 'connected'}
         peerCount={peers.length}
         showLeft={showLeft}
@@ -207,6 +211,8 @@ export const App: React.FC = () => {
                 </div>
               </div>
             )}
+
+            <EnvironmentPanel open={envOpen} onClose={() => setEnvOpen(false)} />
           </main>
 
           <RearrangeTray onRequestConfirm={() => setLeftoverModalOpen(true)} />

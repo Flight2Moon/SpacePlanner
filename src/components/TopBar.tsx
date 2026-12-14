@@ -16,6 +16,7 @@ import {
   PanelRight,
   Archive,
   CheckCircle2,
+  Sun,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -23,6 +24,8 @@ interface TopBarProps {
   onOpenCollab: () => void;
   onOpenExport: () => void;
   onRequestConfirmRearrange: () => void;
+  envOpen: boolean;
+  onToggleEnv: () => void;
   collabConnected: boolean;
   peerCount: number;
   showLeft: boolean;
@@ -36,6 +39,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenCollab,
   onOpenExport,
   onRequestConfirmRearrange,
+  envOpen,
+  onToggleEnv,
   collabConnected,
   peerCount,
   showLeft,
@@ -48,6 +53,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const snapToGrid = usePlannerStore((s) => s.snapToGrid);
   const rearrangeMode = usePlannerStore((s) => s.rearrangeMode);
   const inventoryCount = usePlannerStore((s) => s.inventory.length);
+  const environment = usePlannerStore((s) => s.environment);
+  const envActive = environment.sunEnabled || environment.lightingEnabled || environment.windEnabled;
   const historyIndex = usePlannerStore((s) => s.historyIndex);
   const historyLen = usePlannerStore((s) => s.history.length);
 
@@ -166,8 +173,21 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Right: Rearrange Mode, AI Photo Scan, Collab, Export, Right Sidebar toggle */}
+      {/* Right: Environment Sim, Rearrange Mode, AI Photo Scan, Collab, Export, Right Sidebar toggle */}
       <div className="flex items-center gap-1.5">
+        <button
+          onClick={onToggleEnv}
+          title="채광(햇빛)·실내 조명·바람 통풍 시뮬레이션"
+          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+            envOpen || envActive
+              ? 'border-amber-400/60 bg-amber-500/25 text-amber-200'
+              : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+          }`}
+        >
+          <Sun className="h-3.5 w-3.5 text-amber-400" />
+          <span className="hidden lg:inline">채광·바람</span>
+        </button>
+
         {rearrangeMode ? (
           <button
             onClick={() => {

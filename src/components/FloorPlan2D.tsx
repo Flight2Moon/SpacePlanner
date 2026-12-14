@@ -8,6 +8,12 @@ import {
   formatLength,
   getDoorLeaves,
 } from '../utils/geometry';
+import {
+  computeSunSimulation,
+  computeWindSimulation,
+  getCompassLabel,
+  isLightFixture,
+} from '../utils/environmentSim';
 import { Maximize2, ZoomIn, ZoomOut, DoorOpen, DoorClosed, AlertTriangle } from 'lucide-react';
 
 export interface FloorPlan2DHandle {
@@ -39,6 +45,7 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const gridSize = usePlannerStore((s) => s.gridSize);
   const showDoorArcs = usePlannerStore((s) => s.showDoorArcs);
   const showDimensions = usePlannerStore((s) => s.showDimensions);
+  const environment = usePlannerStore((s) => s.environment);
 
   const select = usePlannerStore((s) => s.select);
   const updateItem = usePlannerStore((s) => s.updateItem);
@@ -50,12 +57,38 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const [size, setSize] = useState({ width: 800, height: 600 });
   const [camera, setCamera] = useState<Camera2D>({ panX: 0, panY: 0, zoom: 1.2 });
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [windPhase, setWindPhase] = useState(0);
   const dragRef = useRef<DragState | null>(null);
 
   const collisions = useMemo(
     () => detectCollisions(room, items, openings),
     [room, items, openings]
   );
+
+  const sunSim = useMemo(
+    () => (environment.sunEnabled ? computeSunSimulation(room, openings, environment) : null),
+    [room, openings, environment]
+  );
+
+  const windSim = useMemo(
+    () => (environment.windEnabled ? computeWindSimulation(room, items, openings, environment) : null),
+    [room, items, openings, environment]
+  );
+
+  // Smooth wind animation loop only when wind simulation is ON
+  useEffect(() => {
+    if (!environment.windEnabled) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setWindPhase((p) => (p + dt * (0.35 + environment.windSpeed * 0.14)) % 1);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [environment.windEnabled, environment.windSpeed]);
 
   const fitToView = (w = size.width, h = size.height) => {
     const pad = 110;
@@ -329,6 +362,38 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     ctx.fillStyle = room.floorColor || '#d6c3a5';
     ctx.fillRect(origin.x, origin.y, roomWpx, roomDpx);
 
+    // Night mode tint when testing interior lighting
+    if (environment.lightingEnabled && environment.nightMode) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+      ctx.fillRect(origin.x, origin.y, roomWpx, roomDpx);
+    }
+
+    // Sunlight floor patches through windows
+    if (sunSim && sunSim.sunPatches.length > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(origin.x, origin.y, roomWpx, roomDpx);
+      ctx.clip();
+      for (const patch of sunSim.sunPatches) {
+        if (patch.polygon.length < 3) continue;
+        ctx.beginPath();
+        patch.polygon.forEach((pt, idx) => {
+          const sp = worldToScreen(pt.x, pt.z);
+          if (idx === 0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = sunSim.colorHex;
+        ctx.globalAlpha = 0.28 + sunSim.intensity * 0.24;
+        ctx.fill();
+        ctx.globalAlpha = 0.55;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Floor grid (every 50cm minor, 100cm major)
     const stepCm = camera.zoom > 1.3 ? 25 : 50;
     ctx.save();
@@ -399,9 +464,49 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
       );
     }
 
+    // Interior lighting glow overlay
+    if (environment.lightingEnabled) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(origin.x, origin.y, roomWpx, roomDpx);
+      ctx.clip();
+      for (const item of items) {
+        if (!isLightFixture(item)) continue;
+        const c = worldToScreen(item.x, item.z);
+        const radiusCm =
+          item.archetype === 'ceiling-light'
+            ? 240
+            : item.archetype === 'pendant-light'
+            ? 150
+            : item.archetype === 'spotlight'
+            ? 130
+            : 140;
+        const rPx = radiusCm * camera.zoom;
+        const grad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, rPx);
+        grad.addColorStop(0, environment.nightMode ? 'rgba(254, 240, 138, 0.72)' : 'rgba(254, 240, 138, 0.48)');
+        grad.addColorStop(0.55, 'rgba(253, 224, 71, 0.20)');
+        grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Animated wind airflow streamlines & inlet/outlet badges
+    if (windSim) {
+      drawWind2D(ctx, windSim, worldToScreen, windPhase);
+    }
+
     // Room overall dimensions
     if (showDimensions) {
       drawRoomDimensions(ctx, origin, roomWpx, roomDpx, wallTpx, room, unit);
+    }
+
+    // Compass rose when any environment sim is active
+    if (environment.sunEnabled || environment.windEnabled || environment.lightingEnabled) {
+      drawCompass2D(ctx, size.width - 46, 50, environment.facingDeg, sunSim?.azimuthDeg);
     }
 
     ctx.restore();
@@ -417,6 +522,10 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     showDoorArcs,
     showDimensions,
     collisions,
+    environment,
+    sunSim,
+    windSim,
+    windPhase,
   ]);
 
   const warningCount =
@@ -667,7 +776,16 @@ function drawItem2D(
   ctx.lineWidth = hasCollision || isSelected ? 2.5 : 1.25;
 
   // Archetype-specific architectural 2D shapes
-  if (item.archetype === 'desk-round' || item.archetype === 'chair-stool' || item.archetype === 'plant' || item.archetype === 'floor-lamp' || item.archetype === 'air-purifier') {
+  if (
+    item.archetype === 'desk-round' ||
+    item.archetype === 'chair-stool' ||
+    item.archetype === 'plant' ||
+    item.archetype === 'floor-lamp' ||
+    item.archetype === 'ceiling-light' ||
+    item.archetype === 'pendant-light' ||
+    item.archetype === 'spotlight' ||
+    item.archetype === 'air-purifier'
+  ) {
     ctx.beginPath();
     ctx.ellipse(0, 0, wPx / 2, dPx / 2, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -807,6 +925,130 @@ function drawRoomDimensions(
   ctx.rotate(-Math.PI / 2);
   ctx.fillText(formatLength(room.depth, unit), 0, 0);
   ctx.restore();
+
+  ctx.restore();
+}
+
+function drawWind2D(
+  ctx: CanvasRenderingContext2D,
+  windSim: ReturnType<typeof computeWindSimulation>,
+  worldToScreen: (x: number, z: number) => { x: number; y: number },
+  phase: number
+) {
+  ctx.save();
+
+  // Streamlines with moving dashes & directional arrowheads
+  for (const line of windSim.streamlines) {
+    if (line.points.length < 2) continue;
+    const screenPts = line.points.map((p) => worldToScreen(p.x, p.z));
+
+    ctx.beginPath();
+    screenPts.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    });
+    ctx.strokeStyle = line.isCrossFlow ? 'rgba(56, 189, 248, 0.78)' : 'rgba(125, 211, 252, 0.55)';
+    ctx.lineWidth = line.isCrossFlow ? 2.5 : 2;
+    ctx.setLineDash([12, 10]);
+    ctx.lineDashOffset = -phase * 44;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Moving arrowhead along the streamline
+    const segCount = screenPts.length - 1;
+    for (const offset of [0, 0.5]) {
+      const f = ((phase + offset) % 1) * segCount;
+      const idx = Math.min(segCount - 1, Math.floor(f));
+      const frac = f - idx;
+      const pA = screenPts[idx];
+      const pB = screenPts[idx + 1];
+      const ax = pA.x + (pB.x - pA.x) * frac;
+      const ay = pA.y + (pB.y - pA.y) * frac;
+      const ang = Math.atan2(pB.y - pA.y, pB.x - pA.x);
+
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(-4, 4);
+      ctx.closePath();
+      ctx.fillStyle = line.isCrossFlow ? '#38bdf8' : '#7dd3fc';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Inlet / Outlet badges at windows & open doors
+  for (const port of windSim.ports) {
+    const sp = worldToScreen(port.center.x, port.center.z);
+    const isInlet = port.role === 'inlet';
+    const label = isInlet ? '바람 유입' : '배출';
+    ctx.font = '700 10px -apple-system, BlinkMacSystemFont, sans-serif';
+    const tw = ctx.measureText(label).width + 12;
+    ctx.fillStyle = isInlet ? '#0284c7' : '#0d9488';
+    ctx.beginPath();
+    ctx.roundRect(sp.x - tw / 2, sp.y - 10, tw, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, sp.x, sp.y - 1);
+  }
+
+  ctx.restore();
+}
+
+function drawCompass2D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  facingDeg: number,
+  sunAzimuthDeg?: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Outer dial
+  ctx.beginPath();
+  ctx.arc(0, 0, 26, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // True North arrow (compass 0° relative to room's facingDeg)
+  const northRad = degToRad(0 - facingDeg);
+  const nx = Math.sin(northRad) * 17;
+  const ny = -Math.cos(northRad) * 17;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(nx, ny);
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f87171';
+  ctx.font = '800 9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('N', Math.sin(northRad) * 21, -Math.cos(northRad) * 21);
+
+  // Sun marker on compass ring if sunEnabled
+  if (sunAzimuthDeg !== undefined) {
+    const sunRad = degToRad(sunAzimuthDeg - facingDeg);
+    ctx.beginPath();
+    ctx.arc(Math.sin(sunRad) * 20, -Math.cos(sunRad) * 20, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+  }
+
+  // Label below dial
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 9px sans-serif';
+  ctx.fillText(`상단: ${getCompassLabel(facingDeg)}`, 0, 36);
 
   ctx.restore();
 }
