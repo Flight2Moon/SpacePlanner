@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { DoorType, WallSide } from '../types/space';
-import { detectCollisions, formatArea, formatLength } from '../utils/geometry';
+import { detectCollisions, FloorShapePreset, formatArea, formatLength } from '../utils/geometry';
 import {
   Trash2,
   Copy,
@@ -14,6 +14,7 @@ import {
   Home,
   Box,
   Archive,
+  Pentagon,
 } from 'lucide-react';
 
 export const InspectorPanel: React.FC = () => {
@@ -34,6 +35,9 @@ export const InspectorPanel: React.FC = () => {
   const toggleDoorOpen = usePlannerStore((s) => s.toggleDoorOpen);
   const removeOpening = usePlannerStore((s) => s.removeOpening);
   const clearRoom = usePlannerStore((s) => s.clearRoom);
+  const editingFloorShape = usePlannerStore((s) => s.editingFloorShape);
+  const toggleEditingFloorShape = usePlannerStore((s) => s.toggleEditingFloorShape);
+  const applyFloorShapePreset = usePlannerStore((s) => s.applyFloorShapePreset);
 
   const collisions = useMemo(
     () => detectCollisions(room, items, openings),
@@ -45,7 +49,7 @@ export const InspectorPanel: React.FC = () => {
   const selectedOpening =
     selection?.kind === 'opening' ? openings.find((o) => o.id === selection.id) : undefined;
 
-  const area = formatArea(room.width, room.depth);
+  const area = formatArea(room.width, room.depth, room.polygon);
 
   // ======================== SELECTED ITEM INSPECTOR ========================
   if (selectedItem) {
@@ -469,6 +473,58 @@ export const InspectorPanel: React.FC = () => {
               onChange={(v) => updateRoom({ wallThickness: v }, true)}
             />
           </div>
+        </div>
+
+        {/* Custom Floor Shape (Apartment / Polygon) */}
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-2.5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+              <Pentagon className="h-3.5 w-3.5 text-violet-400" />
+              바닥 형상 (아파트·다각형)
+            </span>
+            <span className="text-[10px] text-slate-400">
+              {room.polygon ? `꼭짓점 ${room.polygon.length}개` : '기본 사각형'}
+            </span>
+          </div>
+
+          <div className="mb-2 grid grid-cols-3 gap-1">
+            {(
+              [
+                ['rect', '사각형'],
+                ['l-shape', 'L자형'],
+                ['u-shape', 'ㄷ자형'],
+                ['t-shape', 'T자형'],
+                ['apt-entry', '아파트형'],
+              ] as [FloorShapePreset, string][]
+            ).map(([preset, label]) => (
+              <button
+                key={preset}
+                onClick={() => applyFloorShapePreset(preset)}
+                className="rounded-md border border-slate-700/80 bg-slate-900 py-1 text-[10px] font-medium text-slate-300 hover:border-violet-500/60 hover:bg-violet-600/20 hover:text-white"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={toggleEditingFloorShape}
+            className={`w-full rounded-lg border py-1.5 text-[11px] font-bold transition ${
+              editingFloorShape
+                ? 'border-violet-400 bg-violet-600 text-white shadow'
+                : 'border-violet-500/40 bg-violet-950/40 text-violet-200 hover:bg-violet-900/50'
+            }`}
+          >
+            {editingFloorShape ? '✓ 바닥 꼭짓점 편집 완료' : '바닥 모서리 직접 조작하기'}
+          </button>
+
+          {editingFloorShape && (
+            <p className="mt-1.5 text-[10px] leading-relaxed text-violet-200/80">
+              • 파란 점 드래그: 모서리 이동
+              <br />• 초록 (+) 점 클릭: 벽 분할 · 점 추가
+              <br />• 파란 점 우클릭: 꼭짓점 삭제
+            </p>
+          )}
         </div>
 
         {/* Floor & Wall colors */}

@@ -143,11 +143,16 @@ export interface WallOpening {
   color: string;
 }
 
+export interface Point2D {
+  x: number;
+  z: number;
+}
+
 export interface RoomConfig {
   name: string;
-  /** Inner width in cm (X axis) */
+  /** Inner width in cm (X axis bounding span) */
   width: number;
-  /** Inner depth in cm (Z axis) */
+  /** Inner depth in cm (Z axis bounding span) */
   depth: number;
   /** Ceiling height in cm (Y axis) */
   height: number;
@@ -155,6 +160,8 @@ export interface RoomConfig {
   wallThickness: number;
   floorColor: string;
   wallColor: string;
+  /** Optional custom floor plan polygon vertices (clockwise in cm). Defaults to rectangle if omitted. */
+  polygon?: Point2D[];
 }
 
 export type LeftoverDisposition = 'dispose' | 'store' | 'relocate' | 'other';

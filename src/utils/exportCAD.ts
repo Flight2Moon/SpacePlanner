@@ -1,5 +1,5 @@
 import { InventoryItem, LeftoverDisposition, PlacedItem, RoomConfig, UnitType, WallOpening } from '../types/space';
-import { formatArea, formatLength, getDoorLeaves, getItemCorners } from './geometry';
+import { formatArea, formatLength, getDoorLeaves, getItemCorners, getRoomPolygon, isCustomPolygonRoom } from './geometry';
 import { triggerDownload } from './exportSTL';
 
 const DISPOSITION_LABEL: Record<LeftoverDisposition, string> = {
@@ -90,21 +90,36 @@ export function generateDXF(
   // ENTITIES
   push(0, 'SECTION', 2, 'ENTITIES');
 
-  // Inner wall rectangle
+  // Inner & Outer Walls (supports both rectangular and custom apartment polygon rooms)
   const w = room.width;
   const d = room.depth;
   const t = room.wallThickness;
+  const roomPoly = getRoomPolygon(room);
 
-  addLine('WALLS', toX(0), toY(0), toX(w), toY(0));
-  addLine('WALLS', toX(w), toY(0), toX(w), toY(d));
-  addLine('WALLS', toX(w), toY(d), toX(0), toY(d));
-  addLine('WALLS', toX(0), toY(d), toX(0), toY(0));
+  if (isCustomPolygonRoom(room)) {
+    for (let i = 0; i < roomPoly.length; i++) {
+      const a = roomPoly[i];
+      const b = roomPoly[(i + 1) % roomPoly.length];
+      addLine('WALLS', toX(a.x), toY(a.z), toX(b.x), toY(b.z));
+      // Offset outer wall line
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (dz / len) * t;
+      const nz = (-dx / len) * t;
+      addLine('WALLS', toX(a.x + nx), toY(a.z + nz), toX(b.x + nx), toY(b.z + nz));
+    }
+  } else {
+    addLine('WALLS', toX(0), toY(0), toX(w), toY(0));
+    addLine('WALLS', toX(w), toY(0), toX(w), toY(d));
+    addLine('WALLS', toX(w), toY(d), toX(0), toY(d));
+    addLine('WALLS', toX(0), toY(d), toX(0), toY(0));
 
-  // Outer wall rectangle
-  addLine('WALLS', toX(-t), toY(-t), toX(w + t), toY(-t));
-  addLine('WALLS', toX(w + t), toY(-t), toX(w + t), toY(d + t));
-  addLine('WALLS', toX(w + t), toY(d + t), toX(-t), toY(d + t));
-  addLine('WALLS', toX(-t), toY(d + t), toX(-t), toY(-t));
+    addLine('WALLS', toX(-t), toY(-t), toX(w + t), toY(-t));
+    addLine('WALLS', toX(w + t), toY(-t), toX(w + t), toY(d + t));
+    addLine('WALLS', toX(w + t), toY(d + t), toX(-t), toY(d + t));
+    addLine('WALLS', toX(-t), toY(d + t), toX(-t), toY(-t));
+  }
 
   // Doors & Windows
   for (const op of openings) {
@@ -165,7 +180,7 @@ export function generateDXF(
   addText('DIMENSIONS', toX(0) - dimOffset - 450, toY(d / 2), 110, `${Math.round(d * 10)} mm`);
 
   // Title block text
-  const area = formatArea(w, d);
+  const area = formatArea(w, d, room.polygon);
   addText('TEXT', 0, -dimOffset - 220, 130, `${room.name} | ${Math.round(w * 10)} x ${Math.round(d * 10)} x H${Math.round(room.height * 10)} mm (${area.sqm} m2)`);
 
   // Optional Leftover Inventory Table below title block
@@ -254,12 +269,16 @@ export function generateArchitecturalSVG(
   }
   parts.push('</g>');
 
-  // Walls
+  // Walls & Floor (supports custom polygon shapes)
+  const svgPoly = getRoomPolygon(room);
+  const polyPointsAttr = svgPoly
+    .map((p) => `${(ox + p.x * scale).toFixed(1)},${(oy + p.z * scale).toFixed(1)}`)
+    .join(' ');
   parts.push(
-    `<rect x="${ox - tPx}" y="${oy - tPx}" width="${wPx + tPx * 2}" height="${dPx + tPx * 2}" fill="#1e293b" />`
+    `<polygon points="${polyPointsAttr}" fill="none" stroke="#1e293b" stroke-width="${tPx * 2}" stroke-linejoin="miter" />`
   );
   parts.push(
-    `<rect x="${ox}" y="${oy}" width="${wPx}" height="${dPx}" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />`
+    `<polygon points="${polyPointsAttr}" fill="#f8fafc" stroke="#0f172a" stroke-width="2" />`
   );
 
   // Openings (doors & windows)
@@ -346,7 +365,7 @@ export function generateArchitecturalSVG(
   );
 
   // Title block
-  const area = formatArea(room.width, room.depth);
+  const area = formatArea(room.width, room.depth, room.polygon);
   const footY = oy + dPx + tPx + 45;
   parts.push(
     `<text x="${ox}" y="${footY}" font-size="15" font-weight="700" fill="#0f172a">SpacePlanner 2D CAD 도면 — ${esc(room.name)}</text>`

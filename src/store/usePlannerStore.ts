@@ -8,6 +8,7 @@ import {
   LeftoverDisposition,
   MeshArchetype,
   PlacedItem,
+  Point2D,
   RoomConfig,
   SpaceStateData,
   UnitType,
@@ -27,7 +28,7 @@ export const DEFAULT_ENVIRONMENT: EnvironmentConfig = {
   windFromDeg: 180,
   windSpeed: 4,
 };
-import { clampOpeningOffset } from '../utils/geometry';
+import { buildFloorShapePreset, clampOpeningOffset, FloorShapePreset } from '../utils/geometry';
 
 const STORAGE_KEY = 'spaceplanner_state_v1';
 
@@ -149,6 +150,7 @@ interface PlannerStore {
   showDoorArcs: boolean;
   showDimensions: boolean;
   wallCutaway: boolean;
+  editingFloorShape: boolean;
   history: SpaceStateData[];
   historyIndex: number;
   lastChangeSource: 'local' | 'remote';
@@ -161,10 +163,13 @@ interface PlannerStore {
   toggleDoorArcs: () => void;
   toggleDimensions: () => void;
   toggleWallCutaway: () => void;
+  toggleEditingFloorShape: () => void;
   select: (target: SelectionTarget) => void;
   updateEnvironment: (partial: Partial<EnvironmentConfig>) => void;
 
   updateRoom: (partial: Partial<RoomConfig>, commitHistory?: boolean) => void;
+  setRoomPolygon: (polygon: Point2D[] | undefined, commitHistory?: boolean) => void;
+  applyFloorShapePreset: (preset: FloorShapePreset) => void;
   loadPreset: (presetId: string) => void;
   clearRoom: () => void;
 
@@ -255,6 +260,7 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     showDoorArcs: true,
     showDimensions: true,
     wallCutaway: true,
+    editingFloorShape: false,
     history: [cloneState(initial)],
     historyIndex: 0,
     lastChangeSource: 'local',
@@ -266,6 +272,7 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     toggleDoorArcs: () => set((s) => ({ showDoorArcs: !s.showDoorArcs })),
     toggleDimensions: () => set((s) => ({ showDimensions: !s.showDimensions })),
     toggleWallCutaway: () => set((s) => ({ wallCutaway: !s.wallCutaway })),
+    toggleEditingFloorShape: () => set((s) => ({ editingFloorShape: !s.editingFloorShape })),
     select: (selection) => set({ selection }),
 
     updateEnvironment: (partial) => {
@@ -289,13 +296,28 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
 
     updateRoom: (partial, commitHistory = true) => {
       const s = get();
+      const nextW = Math.max(100, Math.min(3000, partial.width ?? s.room.width));
+      const nextD = Math.max(100, Math.min(3000, partial.depth ?? s.room.depth));
+
+      // Scale custom polygon proportionally when overall width/depth changes
+      let nextPoly = partial.polygon !== undefined ? partial.polygon : s.room.polygon;
+      if (nextPoly && nextPoly.length >= 3 && (nextW !== s.room.width || nextD !== s.room.depth)) {
+        const sx = nextW / Math.max(1, s.room.width);
+        const sz = nextD / Math.max(1, s.room.depth);
+        nextPoly = nextPoly.map((pt) => ({
+          x: Math.round(pt.x * sx),
+          z: Math.round(pt.z * sz),
+        }));
+      }
+
       const nextRoom: RoomConfig = {
         ...s.room,
         ...partial,
-        width: Math.max(100, Math.min(3000, partial.width ?? s.room.width)),
-        depth: Math.max(100, Math.min(3000, partial.depth ?? s.room.depth)),
+        width: nextW,
+        depth: nextD,
         height: Math.max(180, Math.min(800, partial.height ?? s.room.height)),
         wallThickness: Math.max(5, Math.min(50, partial.wallThickness ?? s.room.wallThickness)),
+        polygon: nextPoly,
       };
       const nextOpenings = s.openings.map((op) => ({
         ...op,
@@ -319,6 +341,48 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
           revision: prev.revision + 1,
         }));
       }
+    },
+
+    setRoomPolygon: (polygon, commitHistory = false) => {
+      const s = get();
+      let nextW = s.room.width;
+      let nextD = s.room.depth;
+      if (polygon && polygon.length >= 3) {
+        const maxX = Math.max(...polygon.map((p) => p.x));
+        const maxZ = Math.max(...polygon.map((p) => p.z));
+        nextW = Math.max(100, Math.round(maxX));
+        nextD = Math.max(100, Math.round(maxZ));
+      }
+      const nextRoom: RoomConfig = {
+        ...s.room,
+        width: nextW,
+        depth: nextD,
+        polygon,
+      };
+      const nextData: SpaceStateData = {
+        room: nextRoom,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+        environment: s.environment,
+      };
+      if (commitHistory) {
+        pushAndSave(nextData);
+      } else {
+        persistState(nextData);
+        set((prev) => ({
+          room: nextRoom,
+          lastChangeSource: 'local',
+          revision: prev.revision + 1,
+        }));
+      }
+    },
+
+    applyFloorShapePreset: (preset) => {
+      const s = get();
+      const poly = buildFloorShapePreset(preset, s.room.width, s.room.depth);
+      get().setRoomPolygon(poly, true);
     },
 
     loadPreset: (presetId) => {

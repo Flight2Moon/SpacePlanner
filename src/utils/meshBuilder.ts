@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PlacedItem, RoomConfig, WallOpening, WallSide } from '../types/space';
-import { degToRad, getDoorLeaves } from './geometry';
+import { degToRad, getDoorLeaves, getRoomPolygon, isCustomPolygonRoom } from './geometry';
 
 const CM_TO_M = 0.01;
 
@@ -611,25 +611,72 @@ export function buildSpace3DGroup(
   const dM = room.depth * CM_TO_M;
   const tM = room.wallThickness * CM_TO_M;
 
-  // Floor slab
+  // Floor slab & Walls
   const floorMat = makeMat(room.floorColor || '#d6c3a5', 0.8, 0.04);
-  addBox(root, wM + tM * 2, 0.08, dM + tM * 2, wM / 2, -0.04, dM / 2, floorMat);
-
-  // Walls
   const wallMat = makeMat(room.wallColor || '#f1f5f9', 0.85, 0.02);
   const cutaway = options?.wallCutaway ?? false;
-  root.add(buildWallWithOpenings('north', room, openings, wallMat, 1));
-  root.add(buildWallWithOpenings('west', room, openings, wallMat, 1));
-  root.add(buildWallWithOpenings('south', room, openings, wallMat, cutaway ? 0.25 : 1));
-  root.add(buildWallWithOpenings('east', room, openings, wallMat, cutaway ? 0.25 : 1));
-
-  // Corner pillars to seal outer wall corners
   const hFull = room.height * CM_TO_M;
   const hLow = cutaway ? hFull * 0.25 : hFull;
-  addBox(root, tM, hFull, tM, -tM / 2, hFull / 2, -tM / 2, wallMat);
-  addBox(root, tM, hFull, tM, wM + tM / 2, hFull / 2, -tM / 2, wallMat);
-  addBox(root, tM, hFull, tM, -tM / 2, hFull / 2, dM + tM / 2, wallMat);
-  addBox(root, tM, hLow, tM, wM + tM / 2, hLow / 2, dM + tM / 2, wallMat);
+
+  if (isCustomPolygonRoom(room)) {
+    const poly = getRoomPolygon(room);
+    // Exact extruded polygon floor slab
+    const shape = new THREE.Shape();
+    poly.forEach((pt, idx) => {
+      const sx = pt.x * CM_TO_M;
+      const sy = -pt.z * CM_TO_M;
+      if (idx === 0) shape.moveTo(sx, sy);
+      else shape.lineTo(sx, sy);
+    });
+    shape.closePath();
+    const floorGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.y = -0.08;
+    floorMesh.receiveShadow = true;
+    root.add(floorMesh);
+
+    // Build perimeter walls along every polygon edge
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      const dx = (b.x - a.x) * CM_TO_M;
+      const dz = (b.z - a.z) * CM_TO_M;
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.01) continue;
+
+      const midX = ((a.x + b.x) / 2) * CM_TO_M;
+      const midZ = ((a.z + b.z) / 2) * CM_TO_M;
+      // Outward normal for clockwise polygon in XZ: (dz, -dx)
+      const nx = dz / segLen;
+      const nz = -dx / segLen;
+      // Cutaway front-facing walls (south/east) when wallCutaway is active
+      const isFront = cutaway && (nz > 0.45 || nx > 0.45);
+      const wallH = isFront ? hLow : hFull;
+
+      const wallGeo = new THREE.BoxGeometry(segLen + tM, wallH, tM);
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.position.set(midX + nx * (tM / 2), wallH / 2, midZ + nz * (tM / 2));
+      wallMesh.rotation.y = -Math.atan2(dz, dx);
+      wallMesh.castShadow = true;
+      wallMesh.receiveShadow = true;
+      root.add(wallMesh);
+    }
+  } else {
+    // Standard rectangular room with exact door/window cutouts
+    addBox(root, wM + tM * 2, 0.08, dM + tM * 2, wM / 2, -0.04, dM / 2, floorMat);
+
+    root.add(buildWallWithOpenings('north', room, openings, wallMat, 1));
+    root.add(buildWallWithOpenings('west', room, openings, wallMat, 1));
+    root.add(buildWallWithOpenings('south', room, openings, wallMat, cutaway ? 0.25 : 1));
+    root.add(buildWallWithOpenings('east', room, openings, wallMat, cutaway ? 0.25 : 1));
+
+    // Corner pillars to seal outer wall corners
+    addBox(root, tM, hFull, tM, -tM / 2, hFull / 2, -tM / 2, wallMat);
+    addBox(root, tM, hFull, tM, wM + tM / 2, hFull / 2, -tM / 2, wallMat);
+    addBox(root, tM, hFull, tM, -tM / 2, hFull / 2, dM + tM / 2, wallMat);
+    addBox(root, tM, hLow, tM, wM + tM / 2, hLow / 2, dM + tM / 2, wallMat);
+  }
 
   // Openings (doors & windows)
   root.add(buildOpenings3D(room, openings));

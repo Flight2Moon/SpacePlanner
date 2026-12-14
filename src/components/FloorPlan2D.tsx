@@ -7,6 +7,7 @@ import {
   formatArea,
   formatLength,
   getDoorLeaves,
+  getRoomPolygon,
 } from '../utils/geometry';
 import {
   computeSunSimulation,
@@ -30,7 +31,8 @@ type DragState =
   | { type: 'pan'; startX: number; startY: number; origPanX: number; origPanY: number }
   | { type: 'move-item'; id: string; offsetX: number; offsetZ: number }
   | { type: 'rotate-item'; id: string }
-  | { type: 'move-opening'; id: string };
+  | { type: 'move-opening'; id: string }
+  | { type: 'move-vertex'; index: number };
 
 export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -46,6 +48,8 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const showDoorArcs = usePlannerStore((s) => s.showDoorArcs);
   const showDimensions = usePlannerStore((s) => s.showDimensions);
   const environment = usePlannerStore((s) => s.environment);
+  const editingFloorShape = usePlannerStore((s) => s.editingFloorShape);
+  const setRoomPolygon = usePlannerStore((s) => s.setRoomPolygon);
 
   const select = usePlannerStore((s) => s.select);
   const updateItem = usePlannerStore((s) => s.updateItem);
@@ -198,6 +202,44 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     const { sx, sy } = getPointerPos(e);
     const { x: wx, z: wz } = screenToWorld(sx, sy);
 
+    // Interactive polygon vertex / edge-midpoint editing when floor shape edit mode is active
+    if (editingFloorShape) {
+      const poly = getRoomPolygon(room);
+      // 1. Check existing vertices
+      for (let i = 0; i < poly.length; i++) {
+        const sp = worldToScreen(poly[i].x, poly[i].z);
+        if (Math.hypot(sx - sp.x, sy - sp.y) <= 13) {
+          // Right-click deletes vertex (minimum 3 vertices)
+          if (e.button === 2) {
+            if (poly.length > 3) {
+              const next = poly.filter((_, idx) => idx !== i);
+              setRoomPolygon(next, true);
+            }
+            return;
+          }
+          dragRef.current = { type: 'move-vertex', index: i };
+          return;
+        }
+      }
+      // 2. Check edge midpoint (+) handles to insert a new vertex
+      if (e.button === 0) {
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const mx = (a.x + b.x) / 2;
+          const mz = (a.z + b.z) / 2;
+          const sp = worldToScreen(mx, mz);
+          if (Math.hypot(sx - sp.x, sy - sp.y) <= 12) {
+            const next = [...poly];
+            next.splice(i + 1, 0, { x: Math.round(mx), z: Math.round(mz) });
+            setRoomPolygon(next, true);
+            dragRef.current = { type: 'move-vertex', index: i + 1 };
+            return;
+          }
+        }
+      }
+    }
+
     if (e.button === 1 || e.shiftKey) {
       dragRef.current = {
         type: 'pan',
@@ -298,6 +340,19 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
         nextOffset = Math.round(nextOffset / gridSize) * gridSize;
       }
       updateOpening(drag.id, { offset: nextOffset }, false);
+      return;
+    }
+
+    if (drag.type === 'move-vertex') {
+      const poly = getRoomPolygon(room);
+      let nx = Math.max(0, Math.min(3000, wx));
+      let nz = Math.max(0, Math.min(3000, wz));
+      if (snapToGrid) {
+        nx = Math.round(nx / 10) * 10;
+        nz = Math.round(nz / 10) * 10;
+      }
+      const next = poly.map((pt, idx) => (idx === drag.index ? { x: nx, z: nz } : pt));
+      setRoomPolygon(next, false);
     }
   };
 
@@ -348,31 +403,41 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     const roomWpx = room.width * camera.zoom;
     const roomDpx = room.depth * camera.zoom;
     const wallTpx = Math.max(6, room.wallThickness * camera.zoom);
+    const roomPoly = getRoomPolygon(room);
+    const screenPoly = roomPoly.map((p) => worldToScreen(p.x, p.z));
 
-    // Outer wall silhouette
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(
-      origin.x - wallTpx,
-      origin.y - wallTpx,
-      roomWpx + wallTpx * 2,
-      roomDpx + wallTpx * 2
-    );
+    const traceRoomPath = () => {
+      ctx.beginPath();
+      screenPoly.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+    };
+
+    // Outer wall thickness silhouette
+    traceRoomPath();
+    ctx.lineJoin = 'miter';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = wallTpx * 2;
+    ctx.stroke();
 
     // Floor fill
+    traceRoomPath();
     ctx.fillStyle = room.floorColor || '#d6c3a5';
-    ctx.fillRect(origin.x, origin.y, roomWpx, roomDpx);
+    ctx.fill();
 
     // Night mode tint when testing interior lighting
     if (environment.lightingEnabled && environment.nightMode) {
+      traceRoomPath();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
-      ctx.fillRect(origin.x, origin.y, roomWpx, roomDpx);
+      ctx.fill();
     }
 
     // Sunlight floor patches through windows
     if (sunSim && sunSim.sunPatches.length > 0) {
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(origin.x, origin.y, roomWpx, roomDpx);
+      traceRoomPath();
       ctx.clip();
       for (const patch of sunSim.sunPatches) {
         if (patch.polygon.length < 3) continue;
@@ -394,11 +459,10 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
       ctx.restore();
     }
 
-    // Floor grid (every 50cm minor, 100cm major)
+    // Floor grid (every 50cm minor, 100cm major) clipped to actual floor polygon
     const stepCm = camera.zoom > 1.3 ? 25 : 50;
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(origin.x, origin.y, roomWpx, roomDpx);
+    traceRoomPath();
     ctx.clip();
 
     for (let x = stepCm; x < room.width; x += stepCm) {
@@ -422,9 +486,10 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     ctx.restore();
 
     // Inner wall crisp border
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(origin.x, origin.y, roomWpx, roomDpx);
+    traceRoomPath();
+    ctx.strokeStyle = editingFloorShape ? '#8b5cf6' : '#0f172a';
+    ctx.lineWidth = editingFloorShape ? 2.5 : 2;
+    ctx.stroke();
 
     // Draw wall openings (doors & windows)
     for (const op of openings) {
@@ -504,6 +569,53 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
       drawRoomDimensions(ctx, origin, roomWpx, roomDpx, wallTpx, room, unit);
     }
 
+    // Interactive polygon vertex handles & edge midpoint (+) handles
+    if (editingFloorShape) {
+      for (let i = 0; i < roomPoly.length; i++) {
+        const a = roomPoly[i];
+        const b = roomPoly[(i + 1) % roomPoly.length];
+        const sa = screenPoly[i];
+        const sb = screenPoly[(i + 1) % screenPoly.length];
+
+        // Segment length label
+        const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+        const mx = (sa.x + sb.x) / 2;
+        const my = (sa.y + sb.y) / 2;
+        ctx.font = '700 10px -apple-system, sans-serif';
+        const lenLabel = formatLength(segLen, unit);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(mx - 22, my - 22, 44, 15);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lenLabel, mx, my - 14);
+
+        // Midpoint (+) handle
+        ctx.beginPath();
+        ctx.arc(mx, my, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#10b981';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 11px sans-serif';
+        ctx.fillText('+', mx, my + 0.5);
+      }
+
+      // Corner vertex handles
+      for (let i = 0; i < screenPoly.length; i++) {
+        const sp = screenPoly[i];
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
     // Compass rose when any environment sim is active
     if (environment.sunEnabled || environment.windEnabled || environment.lightingEnabled) {
       drawCompass2D(ctx, size.width - 46, 50, environment.facingDeg, sunSim?.azimuthDeg);
@@ -526,13 +638,14 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     sunSim,
     windSim,
     windPhase,
+    editingFloorShape,
   ]);
 
   const warningCount =
     collisions.itemCollisions.size +
     collisions.blockedDoors.size +
     collisions.outOfBoundsItems.size;
-  const area = formatArea(room.width, room.depth);
+  const area = formatArea(room.width, room.depth, room.polygon);
 
   return (
     <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-slate-950">
@@ -545,6 +658,9 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={(e) => {
+          if (editingFloorShape) e.preventDefault();
+        }}
         onWheel={handleWheel}
       />
 

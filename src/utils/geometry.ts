@@ -1,8 +1,110 @@
-import { CollisionInfo, PlacedItem, RoomConfig, UnitType, WallOpening } from '../types/space';
+import { CollisionInfo, PlacedItem, Point2D, RoomConfig, UnitType, WallOpening } from '../types/space';
 
-export interface Point2D {
-  x: number;
-  z: number;
+export type { Point2D };
+
+/** Returns the room's closed floor polygon (custom polygon if set, otherwise standard rectangle). */
+export function getRoomPolygon(room: RoomConfig): Point2D[] {
+  if (room.polygon && room.polygon.length >= 3) {
+    return room.polygon;
+  }
+  return [
+    { x: 0, z: 0 },
+    { x: room.width, z: 0 },
+    { x: room.width, z: room.depth },
+    { x: 0, z: room.depth },
+  ];
+}
+
+export function isCustomPolygonRoom(room: RoomConfig): boolean {
+  return Boolean(room.polygon && room.polygon.length >= 3);
+}
+
+/** Shoelace formula area in cm² for any simple polygon. */
+export function getPolygonAreaCm2(poly: Point2D[]): number {
+  let sum = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    sum += a.x * b.z - b.x * a.z;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Ray-casting point-in-polygon check with small edge tolerance. */
+export function isPointInPolygon(pt: Point2D, poly: Point2D[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const zi = poly[i].z;
+    const xj = poly[j].x;
+    const zj = poly[j].z;
+
+    // On-edge tolerance (~2.5cm)
+    const segLen = Math.hypot(xj - xi, zj - zi);
+    if (segLen > 1e-4) {
+      const t = Math.max(0, Math.min(1, ((pt.x - xi) * (xj - xi) + (pt.z - zi) * (zj - zi)) / (segLen * segLen)));
+      const px = xi + t * (xj - xi);
+      const pz = zi + t * (zj - zi);
+      if (Math.hypot(pt.x - px, pt.z - pz) <= 2.5) return true;
+    }
+
+    const intersect =
+      zi > pt.z !== zj > pt.z &&
+      pt.x < ((xj - xi) * (pt.z - zi)) / (zj - zi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export type FloorShapePreset = 'rect' | 'l-shape' | 'u-shape' | 't-shape' | 'apt-entry';
+
+export function buildFloorShapePreset(preset: FloorShapePreset, w: number, d: number): Point2D[] | undefined {
+  if (preset === 'rect') return undefined;
+  if (preset === 'l-shape') {
+    return [
+      { x: 0, z: 0 },
+      { x: w, z: 0 },
+      { x: w, z: Math.round(d * 0.52) },
+      { x: Math.round(w * 0.52), z: Math.round(d * 0.52) },
+      { x: Math.round(w * 0.52), z: d },
+      { x: 0, z: d },
+    ];
+  }
+  if (preset === 'u-shape') {
+    return [
+      { x: 0, z: 0 },
+      { x: w, z: 0 },
+      { x: w, z: d },
+      { x: Math.round(w * 0.72), z: d },
+      { x: Math.round(w * 0.72), z: Math.round(d * 0.48) },
+      { x: Math.round(w * 0.28), z: Math.round(d * 0.48) },
+      { x: Math.round(w * 0.28), z: d },
+      { x: 0, z: d },
+    ];
+  }
+  if (preset === 't-shape') {
+    return [
+      { x: 0, z: 0 },
+      { x: w, z: 0 },
+      { x: w, z: Math.round(d * 0.45) },
+      { x: Math.round(w * 0.72), z: Math.round(d * 0.45) },
+      { x: Math.round(w * 0.72), z: d },
+      { x: Math.round(w * 0.28), z: d },
+      { x: Math.round(w * 0.28), z: Math.round(d * 0.45) },
+      { x: 0, z: Math.round(d * 0.45) },
+    ];
+  }
+  // Apartment with entrance foyer / balcony notch
+  return [
+    { x: 0, z: 0 },
+    { x: Math.round(w * 0.75), z: 0 },
+    { x: Math.round(w * 0.75), z: Math.round(d * 0.2) },
+    { x: w, z: Math.round(d * 0.2) },
+    { x: w, z: d },
+    { x: Math.round(w * 0.28), z: d },
+    { x: Math.round(w * 0.28), z: Math.round(d * 0.8) },
+    { x: 0, z: Math.round(d * 0.8) },
+  ];
 }
 
 export function formatLength(cm: number, unit: UnitType): string {
@@ -11,8 +113,9 @@ export function formatLength(cm: number, unit: UnitType): string {
   return `${Math.round(cm)}cm`;
 }
 
-export function formatArea(widthCm: number, depthCm: number): { sqm: string; pyeong: string } {
-  const sqm = (widthCm * depthCm) / 10000;
+export function formatArea(widthCm: number, depthCm: number, polygon?: Point2D[]): { sqm: string; pyeong: string } {
+  const areaCm2 = polygon && polygon.length >= 3 ? getPolygonAreaCm2(polygon) : widthCm * depthCm;
+  const sqm = areaCm2 / 10000;
   const pyeong = sqm / 3.305785;
   return {
     sqm: sqm.toFixed(2),
@@ -209,15 +312,14 @@ export function detectCollisions(
   const blockedDoors = new Set<string>();
   const outOfBoundsItems = new Set<string>();
 
+  const roomPoly = getRoomPolygon(room);
   const cornersMap = new Map<string, Point2D[]>();
   for (const item of items) {
     const corners = getItemCorners(item);
     cornersMap.set(item.id, corners);
 
-    // Out-of-bounds check (tolerance 2cm)
-    const oob = corners.some(
-      (c) => c.x < -2 || c.x > room.width + 2 || c.z < -2 || c.z > room.depth + 2
-    );
+    // Out-of-bounds check against custom room polygon (or rectangle)
+    const oob = corners.some((c) => !isPointInPolygon(c, roomPoly));
     if (oob) outOfBoundsItems.add(item.id);
   }
 
