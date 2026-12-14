@@ -50,7 +50,7 @@
 - **3D Model (`.stl`)**: Binary millimeter-scale STL export ready for 3D viewers, Blender, or 3D printing (with optional diorama cutaway walls).
 - **Rendered Images (`.png`)**: Instant capture of both the 3D diorama viewport and the 2D floor plan.
 - **2D CAD Drawings (`.dxf` & `.svg`)**: AutoCAD/LibreCAD-compatible `.dxf` with separated layers (`WALLS`, `DOORS`, `DOOR_SWING`, `WINDOWS`, `FURNITURE`, `DIMENSIONS`, `TEXT`, `LEFTOVER_LIST`) and print-ready vector `.svg`—including an optional toggle to print the **Leftover Items & Disposition Plan Table** below the drawing.
-- **Project Backup (`.json`)**: Timestamped full state export and import.
+- **Project Backup & Full Backward-Compatible Import (`.json`)**: Timestamped full state export and universal legacy JSON migration—upload via the Export/Save modal or simply drag & drop any `.json` file from earlier SpacePlanner versions directly onto the workspace to seamlessly upgrade and continue editing.
 
 ---
 

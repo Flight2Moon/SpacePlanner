@@ -3,7 +3,6 @@ import { usePlannerStore } from '../store/usePlannerStore';
 import { exportSpaceToDXF, exportSpaceToSVG } from '../utils/exportCAD';
 import { exportSpaceToSTL, triggerDataUrlDownload, triggerDownload } from '../utils/exportSTL';
 import { formatFileTimestamp } from '../utils/shareLink';
-import { SpaceStateData } from '../types/space';
 import { Download, Box, Image, FileCode2, Upload, X, Check, FileJson } from 'lucide-react';
 
 interface ExportModalProps {
@@ -25,7 +24,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const inventory = usePlannerStore((s) => s.inventory);
   const unit = usePlannerStore((s) => s.unit);
   const exportStateData = usePlannerStore((s) => s.exportStateData);
-  const applyRemoteState = usePlannerStore((s) => s.applyRemoteState);
+  const importProjectJSON = usePlannerStore((s) => s.importProjectJSON);
 
   const [stlCutaway, setStlCutaway] = useState(false);
   const [includeLeftovers, setIncludeLeftovers] = useState(true);
@@ -96,15 +95,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as SpaceStateData;
-        if (parsed?.room && Array.isArray(parsed.items) && Array.isArray(parsed.openings)) {
-          applyRemoteState(parsed);
-          notify('저장된 프로젝트 파일을 성공적으로 불러왔어요!');
+        const parsed = JSON.parse(String(reader.result)) as unknown;
+        const result = importProjectJSON(parsed);
+        if (result) {
+          notify(`✨ ${result.summary}! 바로 이어서 꾸밀 수 있어요.`);
         } else {
           notify('올바른 SpacePlanner JSON 파일이 아닙니다.');
         }
       } catch {
         notify('JSON 파일을 읽는 중 오류가 발생했어요.');
+      } finally {
+        e.target.value = '';
       }
     };
     reader.readAsText(file);
@@ -149,6 +150,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               <div>
                 <div className="flex items-center gap-1.5 font-extrabold text-[#d64572]">
                   <FileJson className="h-4 w-4" /> 프로젝트 파일 저장 · 이어하기 (.JSON)
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[9.5px] font-bold text-[#2b6cb0] border border-[#bde0fe]">
+                    이전 버전 JSON 호환
+                  </span>
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[#8c7d6e]">
                   자동 파일명: {safeName}_{sampleTimestamp}.json

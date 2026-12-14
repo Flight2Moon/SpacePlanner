@@ -14,7 +14,7 @@ import { usePlannerStore } from './store/usePlannerStore';
 import { Collaborator } from './types/space';
 import { CollabManager, detectDeviceType } from './utils/collab';
 import { extractSharedStateFromUrl } from './utils/shareLink';
-import { Camera } from 'lucide-react';
+import { Camera, FileJson } from 'lucide-react';
 
 export const App: React.FC = () => {
   const viewMode = usePlannerStore((s) => s.viewMode);
@@ -24,6 +24,7 @@ export const App: React.FC = () => {
 
   const exportStateData = usePlannerStore((s) => s.exportStateData);
   const applyRemoteState = usePlannerStore((s) => s.applyRemoteState);
+  const importProjectJSON = usePlannerStore((s) => s.importProjectJSON);
   const setSessionCode = usePlannerStore((s) => s.setSessionCode);
   const flushToStorage = usePlannerStore((s) => s.flushToStorage);
   const undo = usePlannerStore((s) => s.undo);
@@ -43,6 +44,7 @@ export const App: React.FC = () => {
   const [exportOpen, setExportOpen] = useState(false);
   const [leftoverModalOpen, setLeftoverModalOpen] = useState(false);
   const [envOpen, setEnvOpen] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   // Collab state
   const [collabStatus, setCollabStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
@@ -196,8 +198,42 @@ export const App: React.FC = () => {
     setIsHost(false);
   };
 
+  const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file || !file.name.toLowerCase().endsWith('.json')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as unknown;
+        const res = importProjectJSON(parsed);
+        if (res) {
+          showToast(`✨ ${res.summary}! 바로 이어서 수정할 수 있어요.`);
+        } else {
+          showToast('올바른 SpacePlanner JSON 프로젝트 파일이 아닙니다.');
+        }
+      } catch {
+        showToast('JSON 파일을 읽는 중 오류가 발생했어요.');
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#f7f2ea] text-[#3d352e]">
+    <div
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setIsDraggingFile(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingFile(false);
+      }}
+      onDrop={handleFileDrop}
+      className="relative flex h-screen w-screen flex-col overflow-hidden bg-[#f7f2ea] text-[#3d352e]"
+    >
       <TopBar
         onOpenScan={() => setScanOpen(true)}
         onOpenCollab={() => setCollabOpen(true)}
@@ -291,6 +327,20 @@ export const App: React.FC = () => {
         open={leftoverModalOpen}
         onClose={() => setLeftoverModalOpen(false)}
       />
+
+      {isDraggingFile && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#3d352e]/35 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-[#ff7597] bg-[#fffdf9] px-8 py-6 text-center shadow-2xl">
+            <FileJson className="h-10 w-10 text-[#ff7597]" />
+            <div className="text-sm font-extrabold text-[#3d352e]">
+              여기에 JSON 프로젝트 파일을 놓아주세요!
+            </div>
+            <div className="text-xs text-[#7a6d60]">
+              이전 버전에서 저장한 JSON 파일도 자동으로 호환 변환되어 바로 이어서 꾸밀 수 있어요
+            </div>
+          </div>
+        </div>
+      )}
 
       {toastMsg && (
         <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-2xl border border-[#ffc8dd] bg-[#fffdf9] px-4 py-2.5 text-xs font-extrabold text-[#d64572] shadow-xl">

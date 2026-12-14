@@ -42,6 +42,7 @@ import {
   isSurfaceFurniture,
   isTuckableChair,
 } from '../utils/geometry';
+import { migrateProjectJSON, MigrationResult } from '../utils/projectMigration';
 
 const STORAGE_KEY = 'spaceplanner_state_v1';
 
@@ -135,14 +136,10 @@ function loadInitialState(): SpaceStateData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as SpaceStateData;
-      if (parsed?.room && Array.isArray(parsed.items) && Array.isArray(parsed.openings)) {
-        return {
-          ...parsed,
-          inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
-          rearrangeMode: Boolean(parsed.rearrangeMode),
-          environment: { ...DEFAULT_ENVIRONMENT, ...(parsed.environment || {}) },
-        };
+      const parsed = JSON.parse(raw) as unknown;
+      const migrated = migrateProjectJSON(parsed);
+      if (migrated) {
+        return migrated.state;
       }
     }
   } catch {
@@ -250,6 +247,7 @@ interface PlannerStore {
   redo: () => void;
 
   applyRemoteState: (state: SpaceStateData) => void;
+  importProjectJSON: (rawInput: unknown) => MigrationResult | null;
   setSessionCode: (code: string | undefined) => void;
   flushToStorage: () => void;
   exportStateData: () => SpaceStateData;
@@ -1031,29 +1029,46 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     },
 
     applyRemoteState: (state) => {
-      const cloned = cloneState(state);
-      const ts = cloned.updatedAt ?? Date.now();
+      const migrated = migrateProjectJSON(state);
+      const normalized = migrated ? migrated.state : cloneState(state);
+      const ts = normalized.updatedAt ?? Date.now();
       const s = get();
       // Preserve previous local state in undo history before applying remote state
       const prevSnap = cloneState(s.exportStateData());
-      const nextHistory = [...s.history.slice(0, s.historyIndex + 1), prevSnap, cloned].slice(-40);
-      persistState({ ...cloned, updatedAt: ts });
+      const nextHistory = [...s.history.slice(0, s.historyIndex + 1), prevSnap, normalized].slice(-40);
+      persistState({ ...normalized, updatedAt: ts });
       set((prev) => ({
-        room: cloned.room,
-        items: cloned.items,
-        openings: cloned.openings,
-        inventory: cloned.inventory ?? [],
-        rearrangeMode: cloned.rearrangeMode ?? false,
-        environment: cloned.environment
-          ? { ...DEFAULT_ENVIRONMENT, ...cloned.environment }
+        room: normalized.room,
+        items: normalized.items,
+        openings: normalized.openings,
+        inventory: normalized.inventory ?? [],
+        rearrangeMode: normalized.rearrangeMode ?? false,
+        environment: normalized.environment
+          ? { ...DEFAULT_ENVIRONMENT, ...normalized.environment }
           : prev.environment,
+        selection: null,
+        editingFloorShape: false,
         history: nextHistory,
         historyIndex: nextHistory.length - 1,
         lastChangeSource: 'remote',
         revision: prev.revision + 1,
         updatedAt: ts,
-        sessionCode: cloned.sessionCode ?? prev.sessionCode,
+        sessionCode: normalized.sessionCode ?? prev.sessionCode,
       }));
+    },
+
+    importProjectJSON: (rawInput) => {
+      const migrated = migrateProjectJSON(rawInput);
+      if (!migrated) return null;
+      set({ selection: null, editingFloorShape: false });
+      pushAndSave(
+        {
+          ...migrated.state,
+          updatedAt: Date.now(),
+        },
+        'local'
+      );
+      return migrated;
     },
 
     setSessionCode: (code) => {

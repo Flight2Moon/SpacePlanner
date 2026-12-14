@@ -246,6 +246,19 @@ async function decompressBytes(prefix: string, data: Uint8Array): Promise<Uint8A
   return data;
 }
 
+export function tryUnpackCompactPayload(raw: unknown): SpaceStateData | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const candidate = raw as Partial<CompactPayload>;
+  if (candidate.v === 1 && Array.isArray(candidate.r) && Array.isArray(candidate.i)) {
+    try {
+      return unpackState(candidate as CompactPayload);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Generates a self-contained shareable snapshot URL (#share=...) that anyone can open
  * anytime (even when the creator is offline) to view and continue editing!
