@@ -1,0 +1,763 @@
+import { create } from 'zustand';
+import { FURNITURE_CATALOG, ROOM_PRESETS } from '../data/catalog';
+import {
+  CatalogItem,
+  DoorType,
+  InventoryItem,
+  LeftoverDisposition,
+  MeshArchetype,
+  PlacedItem,
+  RoomConfig,
+  SpaceStateData,
+  UnitType,
+  ViewMode,
+  WallOpening,
+  WallSide,
+} from '../types/space';
+import { clampOpeningOffset } from '../utils/geometry';
+
+const STORAGE_KEY = 'spaceplanner_state_v1';
+
+function generateId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function cloneState(data: SpaceStateData): SpaceStateData {
+  return JSON.parse(JSON.stringify(data));
+}
+
+function getShortBaseName(archetype: MeshArchetype, fallback: string): string {
+  if (archetype.startsWith('desk-')) return '책상';
+  if (archetype.startsWith('chair-')) return '의자';
+  if (archetype.startsWith('sofa-')) return '소파';
+  if (archetype === 'bed') return '침대';
+  if (archetype === 'bookshelf') return '책장';
+  if (archetype === 'wardrobe') return '옷장';
+  if (archetype === 'drawer') return '서랍장';
+  if (archetype === 'tv-stand') return '거실장';
+  if (archetype === 'tv') return 'TV';
+  if (archetype === 'fridge' || archetype === 'fridge-double') return '냉장고';
+  if (archetype === 'washer') return '세탁기';
+  if (archetype === 'aircon-stand' || archetype === 'aircon-wall') return '에어컨';
+  if (archetype === 'air-purifier') return '공기청정기';
+  if (archetype === 'monitor-pc') return '모니터';
+  if (archetype === 'printer') return '복합기';
+  if (archetype === 'water-purifier') return '정수기';
+  if (archetype === 'kitchen-sink') return '싱크대';
+  if (archetype === 'kitchen-stove') return '조리대';
+  if (archetype === 'kitchen-island') return '아일랜드';
+  if (archetype === 'toilet') return '양변기';
+  if (archetype === 'bathroom-sink') return '세면대';
+  if (archetype === 'bathtub') return '욕조';
+  if (archetype === 'shower-booth') return '샤워부스';
+  if (archetype === 'exhibition-booth') return '전시부스';
+  if (archetype === 'showcase') return '쇼케이스';
+  if (archetype === 'whiteboard') return '화이트보드';
+  if (archetype === 'plant') return '화분';
+  if (archetype === 'kiosk') return '키오스크';
+  if (archetype === 'partition') return '파티션';
+  if (archetype === 'custom-box') return '커스텀 가구';
+  return fallback;
+}
+
+/** Generates sequential auto-names like "책상 1", "의자 1", "의자 2" avoiding collisions. */
+export function getNextAutoName(
+  archetype: MeshArchetype,
+  fallback: string,
+  items: PlacedItem[],
+  inventory: InventoryItem[]
+): string {
+  const base = getShortBaseName(archetype, fallback);
+  const existingNames = new Set<string>([
+    ...items.map((i) => i.name.trim()),
+    ...inventory.map((i) => i.name.trim()),
+  ]);
+  let idx = 1;
+  while (existingNames.has(`${base} ${idx}`)) {
+    idx++;
+  }
+  return `${base} ${idx}`;
+}
+
+function loadInitialState(): SpaceStateData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as SpaceStateData;
+      if (parsed?.room && Array.isArray(parsed.items) && Array.isArray(parsed.openings)) {
+        return {
+          ...parsed,
+          inventory: Array.isArray(parsed.inventory) ? parsed.inventory : [],
+          rearrangeMode: Boolean(parsed.rearrangeMode),
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {
+    ...cloneState(ROOM_PRESETS[0].state),
+    inventory: [],
+    rearrangeMode: false,
+  };
+}
+
+function persistState(data: SpaceStateData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export type SelectionTarget =
+  | { kind: 'item'; id: string }
+  | { kind: 'opening'; id: string }
+  | null;
+
+interface PlannerStore {
+  room: RoomConfig;
+  items: PlacedItem[];
+  openings: WallOpening[];
+  inventory: InventoryItem[];
+  rearrangeMode: boolean;
+  selection: SelectionTarget;
+  unit: UnitType;
+  viewMode: ViewMode;
+  snapToGrid: boolean;
+  gridSize: number; // cm
+  showDoorArcs: boolean;
+  showDimensions: boolean;
+  wallCutaway: boolean;
+  history: SpaceStateData[];
+  historyIndex: number;
+  lastChangeSource: 'local' | 'remote';
+  revision: number;
+
+  // Actions
+  setUnit: (unit: UnitType) => void;
+  setViewMode: (mode: ViewMode) => void;
+  toggleSnapToGrid: () => void;
+  toggleDoorArcs: () => void;
+  toggleDimensions: () => void;
+  toggleWallCutaway: () => void;
+  select: (target: SelectionTarget) => void;
+
+  updateRoom: (partial: Partial<RoomConfig>, commitHistory?: boolean) => void;
+  loadPreset: (presetId: string) => void;
+  clearRoom: () => void;
+
+  addItemFromCatalog: (
+    catalogItem: CatalogItem,
+    options?: { x?: number; z?: number; customName?: string }
+  ) => string;
+  addCustomItem: (spec: {
+    name: string;
+    width: number;
+    depth: number;
+    height: number;
+    color: string;
+  }) => string;
+  addScannedItems: (newItems: PlacedItem[]) => void;
+  updateItem: (id: string, partial: Partial<PlacedItem>, commitHistory?: boolean) => void;
+  duplicateItem: (id: string) => void;
+  removeItem: (id: string) => void;
+
+  // Rearrange / Inventory (Clash of Clans style)
+  enterRearrangeMode: () => void;
+  stashItemToInventory: (id: string) => void;
+  stashAllToInventory: () => void;
+  placeFromInventory: (id: string, pos?: { x: number; z: number }) => void;
+  updateInventoryItem: (
+    id: string,
+    partial: { disposition?: LeftoverDisposition; dispositionNote?: string; name?: string }
+  ) => void;
+  removeInventoryItem: (id: string) => void;
+  finalizeRearrange: () => void;
+
+  addOpening: (type: DoorType, wall?: WallSide) => string;
+  updateOpening: (id: string, partial: Partial<WallOpening>, commitHistory?: boolean) => void;
+  toggleDoorOpen: (id: string) => void;
+  toggleAllDoors: (open: boolean) => void;
+  removeOpening: (id: string) => void;
+
+  commitSnapshot: () => void;
+  undo: () => void;
+  redo: () => void;
+
+  applyRemoteState: (state: SpaceStateData) => void;
+  exportStateData: () => SpaceStateData;
+}
+
+const initial = loadInitialState();
+
+export const usePlannerStore = create<PlannerStore>((set, get) => {
+  const pushAndSave = (nextData: SpaceStateData, source: 'local' | 'remote' = 'local') => {
+    const normalized: SpaceStateData = {
+      room: nextData.room,
+      items: nextData.items,
+      openings: nextData.openings,
+      inventory: nextData.inventory ?? get().inventory,
+      rearrangeMode: nextData.rearrangeMode ?? get().rearrangeMode,
+    };
+    persistState(normalized);
+    set((s) => {
+      const sliced = s.history.slice(0, s.historyIndex + 1);
+      const nextHistory = [...sliced, cloneState(normalized)].slice(-40);
+      return {
+        room: normalized.room,
+        items: normalized.items,
+        openings: normalized.openings,
+        inventory: normalized.inventory ?? [],
+        rearrangeMode: normalized.rearrangeMode ?? false,
+        history: nextHistory,
+        historyIndex: nextHistory.length - 1,
+        lastChangeSource: source,
+        revision: s.revision + 1,
+      };
+    });
+  };
+
+  return {
+    room: initial.room,
+    items: initial.items,
+    openings: initial.openings,
+    inventory: initial.inventory ?? [],
+    rearrangeMode: initial.rearrangeMode ?? false,
+    selection: null,
+    unit: 'cm',
+    viewMode: 'split',
+    snapToGrid: true,
+    gridSize: 5,
+    showDoorArcs: true,
+    showDimensions: true,
+    wallCutaway: true,
+    history: [cloneState(initial)],
+    historyIndex: 0,
+    lastChangeSource: 'local',
+    revision: 0,
+
+    setUnit: (unit) => set({ unit }),
+    setViewMode: (viewMode) => set({ viewMode }),
+    toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
+    toggleDoorArcs: () => set((s) => ({ showDoorArcs: !s.showDoorArcs })),
+    toggleDimensions: () => set((s) => ({ showDimensions: !s.showDimensions })),
+    toggleWallCutaway: () => set((s) => ({ wallCutaway: !s.wallCutaway })),
+    select: (selection) => set({ selection }),
+
+    updateRoom: (partial, commitHistory = true) => {
+      const s = get();
+      const nextRoom: RoomConfig = {
+        ...s.room,
+        ...partial,
+        width: Math.max(100, Math.min(3000, partial.width ?? s.room.width)),
+        depth: Math.max(100, Math.min(3000, partial.depth ?? s.room.depth)),
+        height: Math.max(180, Math.min(800, partial.height ?? s.room.height)),
+        wallThickness: Math.max(5, Math.min(50, partial.wallThickness ?? s.room.wallThickness)),
+      };
+      const nextOpenings = s.openings.map((op) => ({
+        ...op,
+        offset: clampOpeningOffset(op, nextRoom),
+      }));
+      const nextData: SpaceStateData = {
+        room: nextRoom,
+        items: s.items,
+        openings: nextOpenings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      };
+      if (commitHistory) {
+        pushAndSave(nextData);
+      } else {
+        persistState(nextData);
+        set((prev) => ({
+          room: nextRoom,
+          openings: nextOpenings,
+          lastChangeSource: 'local',
+          revision: prev.revision + 1,
+        }));
+      }
+    },
+
+    loadPreset: (presetId) => {
+      const preset = ROOM_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      const cloned = cloneState(preset.state);
+      set({ selection: null });
+      pushAndSave({
+        ...cloned,
+        inventory: [],
+        rearrangeMode: false,
+      });
+    },
+
+    clearRoom: () => {
+      const s = get();
+      set({ selection: null });
+      pushAndSave({
+        room: s.room,
+        items: [],
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      });
+    },
+
+    addItemFromCatalog: (catalogItem, options) => {
+      const s = get();
+      const id = generateId('item');
+      const trimmed = options?.customName?.trim();
+      const finalName = trimmed
+        ? trimmed
+        : getNextAutoName(catalogItem.archetype, catalogItem.name, s.items, s.inventory);
+
+      const newItem: PlacedItem = {
+        id,
+        catalogId: catalogItem.id,
+        name: finalName,
+        category: catalogItem.category,
+        archetype: catalogItem.archetype,
+        x: options?.x !== undefined ? options.x : Math.round(s.room.width / 2),
+        z: options?.z !== undefined ? options.z : Math.round(s.room.depth / 2),
+        elevation: catalogItem.elevation ?? 0,
+        width: catalogItem.width,
+        depth: catalogItem.depth,
+        height: catalogItem.height,
+        rotation: 0,
+        color: catalogItem.color,
+        accentColor: catalogItem.accentColor,
+      };
+      set({ selection: { kind: 'item', id } });
+      pushAndSave({
+        room: s.room,
+        items: [...s.items, newItem],
+        openings: s.openings,
+      });
+      return id;
+    },
+
+    addCustomItem: (spec) => {
+      const s = get();
+      const id = generateId('custom');
+      const trimmed = spec.name.trim();
+      const finalName = trimmed
+        ? trimmed
+        : getNextAutoName('custom-box', '커스텀 가구', s.items, s.inventory);
+
+      const newItem: PlacedItem = {
+        id,
+        catalogId: 'custom-box',
+        name: finalName,
+        category: 'storage',
+        archetype: 'custom-box',
+        x: Math.round(s.room.width / 2),
+        z: Math.round(s.room.depth / 2),
+        elevation: 0,
+        width: Math.max(10, spec.width),
+        depth: Math.max(10, spec.depth),
+        height: Math.max(10, spec.height),
+        rotation: 0,
+        color: spec.color || '#60a5fa',
+        accentColor: '#1e293b',
+      };
+      set({ selection: { kind: 'item', id } });
+      pushAndSave({
+        room: s.room,
+        items: [...s.items, newItem],
+        openings: s.openings,
+      });
+      return id;
+    },
+
+    addScannedItems: (newItems) => {
+      const s = get();
+      if (newItems.length === 0) return;
+      pushAndSave({
+        room: s.room,
+        items: [...s.items, ...newItems],
+        openings: s.openings,
+      });
+    },
+
+    updateItem: (id, partial, commitHistory = false) => {
+      const s = get();
+      const nextItems = s.items.map((item) => {
+        if (item.id !== id) return item;
+        const rot =
+          partial.rotation !== undefined
+            ? ((partial.rotation % 360) + 360) % 360
+            : item.rotation;
+        return {
+          ...item,
+          ...partial,
+          width: Math.max(10, Math.min(1500, partial.width ?? item.width)),
+          depth: Math.max(10, Math.min(1500, partial.depth ?? item.depth)),
+          height: Math.max(5, Math.min(600, partial.height ?? item.height)),
+          elevation: Math.max(0, Math.min(400, partial.elevation ?? item.elevation)),
+          rotation: rot,
+        };
+      });
+      const nextData: SpaceStateData = {
+        room: s.room,
+        items: nextItems,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      };
+      if (commitHistory) {
+        pushAndSave(nextData);
+      } else {
+        persistState(nextData);
+        set((prev) => ({
+          items: nextItems,
+          lastChangeSource: 'local',
+          revision: prev.revision + 1,
+        }));
+      }
+    },
+
+    duplicateItem: (id) => {
+      const s = get();
+      const target = s.items.find((i) => i.id === id);
+      if (!target) return;
+      const newId = generateId('item');
+      const nextName = getNextAutoName(target.archetype, target.name, s.items, s.inventory);
+      const copy: PlacedItem = {
+        ...target,
+        id: newId,
+        name: nextName,
+        x: Math.min(s.room.width - 20, target.x + 25),
+        z: Math.min(s.room.depth - 20, target.z + 25),
+        locked: false,
+      };
+      set({ selection: { kind: 'item', id: newId } });
+      pushAndSave({
+        room: s.room,
+        items: [...s.items, copy],
+        openings: s.openings,
+      });
+    },
+
+    removeItem: (id) => {
+      const s = get();
+      // In rearrange mode, removing an item from the room stashes it into the inventory tray
+      // so exact-dimension owned items are never accidentally lost!
+      if (s.rearrangeMode) {
+        get().stashItemToInventory(id);
+        return;
+      }
+      const nextItems = s.items.filter((i) => i.id !== id);
+      if (s.selection?.kind === 'item' && s.selection.id === id) {
+        set({ selection: null });
+      }
+      pushAndSave({
+        room: s.room,
+        items: nextItems,
+        openings: s.openings,
+      });
+    },
+
+    // ======================== REARRANGE / INVENTORY ========================
+    enterRearrangeMode: () => {
+      const s = get();
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: true,
+      });
+    },
+
+    stashItemToInventory: (id) => {
+      const s = get();
+      const target = s.items.find((i) => i.id === id);
+      if (!target) return;
+      const nextItems = s.items.filter((i) => i.id !== id);
+      const invItem: InventoryItem = {
+        ...target,
+        locked: false,
+        disposition: 'store',
+        dispositionNote: '',
+      };
+      if (s.selection?.kind === 'item' && s.selection.id === id) {
+        set({ selection: null });
+      }
+      pushAndSave({
+        room: s.room,
+        items: nextItems,
+        openings: s.openings,
+        inventory: [...s.inventory, invItem],
+        rearrangeMode: true,
+      });
+    },
+
+    stashAllToInventory: () => {
+      const s = get();
+      if (s.items.length === 0) return;
+      const stashed: InventoryItem[] = s.items.map((item) => ({
+        ...item,
+        locked: false,
+        disposition: 'store',
+        dispositionNote: '',
+      }));
+      set({ selection: null });
+      pushAndSave({
+        room: s.room,
+        items: [],
+        openings: s.openings,
+        inventory: [...s.inventory, ...stashed],
+        rearrangeMode: true,
+      });
+    },
+
+    placeFromInventory: (id, pos) => {
+      const s = get();
+      const target = s.inventory.find((i) => i.id === id);
+      if (!target) return;
+      const { disposition: _d, dispositionNote: _n, ...placedBase } = target;
+      const placed: PlacedItem = {
+        ...placedBase,
+        x: pos ? pos.x : Math.min(Math.max(target.width / 2, target.x), Math.max(target.width / 2, s.room.width - target.width / 2)),
+        z: pos ? pos.z : Math.min(Math.max(target.depth / 2, target.z), Math.max(target.depth / 2, s.room.depth - target.depth / 2)),
+      };
+      const nextInv = s.inventory.filter((i) => i.id !== id);
+      set({ selection: { kind: 'item', id: placed.id } });
+      pushAndSave({
+        room: s.room,
+        items: [...s.items, placed],
+        openings: s.openings,
+        inventory: nextInv,
+        rearrangeMode: s.rearrangeMode,
+      });
+    },
+
+    updateInventoryItem: (id, partial) => {
+      const s = get();
+      const nextInv = s.inventory.map((item) =>
+        item.id === id ? { ...item, ...partial } : item
+      );
+      const nextData: SpaceStateData = {
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: nextInv,
+        rearrangeMode: s.rearrangeMode,
+      };
+      persistState(nextData);
+      set((prev) => ({
+        inventory: nextInv,
+        lastChangeSource: 'local',
+        revision: prev.revision + 1,
+      }));
+    },
+
+    removeInventoryItem: (id) => {
+      const s = get();
+      const nextInv = s.inventory.filter((i) => i.id !== id);
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: nextInv,
+        rearrangeMode: s.rearrangeMode,
+      });
+    },
+
+    finalizeRearrange: () => {
+      const s = get();
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: false,
+      });
+    },
+
+    // ======================== OPENINGS ========================
+    addOpening: (type, wall = 'south') => {
+      const s = get();
+      const id = generateId(type === 'window' ? 'win' : 'door');
+      const wallLen = wall === 'north' || wall === 'south' ? s.room.width : s.room.depth;
+      const isWin = type === 'window';
+      const defaultWidth =
+        type === 'double' ? 160 : type === 'sliding' ? 120 : isWin ? 150 : 90;
+
+      const labels: Record<DoorType, string> = {
+        single: '여닫이문',
+        double: '양개문',
+        sliding: '미닫이문',
+        folding: '폴딩도어',
+        window: '창문',
+      };
+
+      const newOpening: WallOpening = {
+        id,
+        name: labels[type],
+        type,
+        wall,
+        offset: Math.round(wallLen / 2),
+        width: Math.min(defaultWidth, wallLen - 20),
+        height: isWin ? 130 : 210,
+        sillHeight: isWin ? 90 : 0,
+        swingDirection: 'inward',
+        hingeSide: 'left',
+        maxOpenAngle: isWin ? 0 : 90,
+        openRatio: isWin ? 0 : 0.75,
+        color: isWin ? '#7dd3fc' : '#b08968',
+      };
+
+      set({ selection: { kind: 'opening', id } });
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: [...s.openings, newOpening],
+      });
+      return id;
+    },
+
+    updateOpening: (id, partial, commitHistory = false) => {
+      const s = get();
+      const nextOpenings = s.openings.map((op) => {
+        if (op.id !== id) return op;
+        const merged: WallOpening = {
+          ...op,
+          ...partial,
+          width: Math.max(40, Math.min(500, partial.width ?? op.width)),
+          height: Math.max(40, Math.min(s.room.height - 10, partial.height ?? op.height)),
+          openRatio: Math.max(0, Math.min(1, partial.openRatio ?? op.openRatio)),
+          maxOpenAngle: Math.max(0, Math.min(180, partial.maxOpenAngle ?? op.maxOpenAngle)),
+        };
+        merged.offset = clampOpeningOffset(merged, s.room);
+        return merged;
+      });
+      const nextData: SpaceStateData = {
+        room: s.room,
+        items: s.items,
+        openings: nextOpenings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      };
+      if (commitHistory) {
+        pushAndSave(nextData);
+      } else {
+        persistState(nextData);
+        set((prev) => ({
+          openings: nextOpenings,
+          lastChangeSource: 'local',
+          revision: prev.revision + 1,
+        }));
+      }
+    },
+
+    toggleDoorOpen: (id) => {
+      const s = get();
+      const target = s.openings.find((o) => o.id === id);
+      if (!target || target.type === 'window') return;
+      const nextRatio = target.openRatio > 0.1 ? 0 : 0.9;
+      get().updateOpening(id, { openRatio: nextRatio }, true);
+    },
+
+    toggleAllDoors: (open) => {
+      const s = get();
+      const nextOpenings = s.openings.map((o) =>
+        o.type === 'window' ? o : { ...o, openRatio: open ? 0.9 : 0 }
+      );
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: nextOpenings,
+      });
+    },
+
+    removeOpening: (id) => {
+      const s = get();
+      const nextOpenings = s.openings.filter((o) => o.id !== id);
+      if (s.selection?.kind === 'opening' && s.selection.id === id) {
+        set({ selection: null });
+      }
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: nextOpenings,
+      });
+    },
+
+    commitSnapshot: () => {
+      const s = get();
+      pushAndSave({
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      });
+    },
+
+    undo: () => {
+      const s = get();
+      if (s.historyIndex <= 0) return;
+      const nextIndex = s.historyIndex - 1;
+      const snap = cloneState(s.history[nextIndex]);
+      persistState(snap);
+      set((prev) => ({
+        room: snap.room,
+        items: snap.items,
+        openings: snap.openings,
+        inventory: snap.inventory ?? [],
+        rearrangeMode: snap.rearrangeMode ?? false,
+        historyIndex: nextIndex,
+        lastChangeSource: 'local',
+        revision: prev.revision + 1,
+      }));
+    },
+
+    redo: () => {
+      const s = get();
+      if (s.historyIndex >= s.history.length - 1) return;
+      const nextIndex = s.historyIndex + 1;
+      const snap = cloneState(s.history[nextIndex]);
+      persistState(snap);
+      set((prev) => ({
+        room: snap.room,
+        items: snap.items,
+        openings: snap.openings,
+        inventory: snap.inventory ?? [],
+        rearrangeMode: snap.rearrangeMode ?? false,
+        historyIndex: nextIndex,
+        lastChangeSource: 'local',
+        revision: prev.revision + 1,
+      }));
+    },
+
+    applyRemoteState: (state) => {
+      const cloned = cloneState(state);
+      persistState(cloned);
+      set((prev) => ({
+        room: cloned.room,
+        items: cloned.items,
+        openings: cloned.openings,
+        inventory: cloned.inventory ?? [],
+        rearrangeMode: cloned.rearrangeMode ?? false,
+        lastChangeSource: 'remote',
+        revision: prev.revision + 1,
+      }));
+    },
+
+    exportStateData: () => {
+      const s = get();
+      return cloneState({
+        room: s.room,
+        items: s.items,
+        openings: s.openings,
+        inventory: s.inventory,
+        rearrangeMode: s.rearrangeMode,
+      });
+    },
+  };
+});
+
+export function findCatalogItem(catalogId: string): CatalogItem | undefined {
+  return FURNITURE_CATALOG.find((c) => c.id === catalogId);
+}
