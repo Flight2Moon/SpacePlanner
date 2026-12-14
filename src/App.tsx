@@ -23,6 +23,8 @@ export const App: React.FC = () => {
 
   const exportStateData = usePlannerStore((s) => s.exportStateData);
   const applyRemoteState = usePlannerStore((s) => s.applyRemoteState);
+  const setSessionCode = usePlannerStore((s) => s.setSessionCode);
+  const flushToStorage = usePlannerStore((s) => s.flushToStorage);
   const undo = usePlannerStore((s) => s.undo);
   const redo = usePlannerStore((s) => s.redo);
   const select = usePlannerStore((s) => s.select);
@@ -47,6 +49,12 @@ export const App: React.FC = () => {
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [isHost, setIsHost] = useState(false);
   const [peers, setPeers] = useState<Collaborator[]>([]);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((cur) => (cur === msg ? null : cur)), 4000);
+  };
 
   const floor2DRef = useRef<FloorPlan2DHandle>(null);
   const scene3DRef = useRef<Scene3DHandle>(null);
@@ -66,10 +74,15 @@ export const App: React.FC = () => {
         onStatusChange: (status, message) => {
           setCollabStatus(status);
           setCollabMsg(message || '');
+          if (message && (message.includes('승계') || message.includes('재연결'))) {
+            showToast(message);
+          }
         },
         onPeersChange: (list) => setPeers(list),
-        onRemoteState: (state) => {
+        onRoleChange: (hostFlag) => setIsHost(hostFlag),
+        onRemoteState: (state, _from, notice) => {
           applyRemoteState(state);
+          if (notice) showToast(notice);
         },
       },
       () => usePlannerStore.getState().exportStateData()
@@ -79,15 +92,26 @@ export const App: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const roomCode = params.get('room');
     if (roomCode) {
-      manager.joinSession(roomCode);
-      setInviteCode(roomCode.toUpperCase());
+      const normalized = roomCode.toUpperCase();
+      manager.joinSession(normalized);
+      setInviteCode(normalized);
       setIsHost(false);
     }
 
+    // Flush latest workspace to localStorage + broadcast final state before closing browser/tab
+    const handleBeforeUnload = () => {
+      flushToStorage();
+      manager.prepareExit();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
       manager.disconnect();
     };
-  }, [applyRemoteState]);
+  }, [applyRemoteState, flushToStorage]);
 
   // Broadcast local changes to connected peers (debounced 60ms)
   useEffect(() => {
@@ -137,13 +161,15 @@ export const App: React.FC = () => {
     const code = collabRef.current?.startHostSession();
     if (code) {
       setInviteCode(code);
+      setSessionCode(code);
       setIsHost(true);
     }
   };
 
   const handleJoinSession = (code: string) => {
-    collabRef.current?.joinSession(code);
-    setInviteCode(code.toUpperCase());
+    const normalized = code.trim().toUpperCase();
+    collabRef.current?.joinSession(normalized);
+    setInviteCode(normalized);
     setIsHost(false);
   };
 
@@ -248,6 +274,12 @@ export const App: React.FC = () => {
         open={leftoverModalOpen}
         onClose={() => setLeftoverModalOpen(false)}
       />
+
+      {toastMsg && (
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-emerald-500/50 bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-emerald-200 shadow-2xl backdrop-blur">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 };

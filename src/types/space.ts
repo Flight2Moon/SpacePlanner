@@ -198,6 +198,10 @@ export interface SpaceStateData {
   inventory?: InventoryItem[];
   rearrangeMode?: boolean;
   environment?: EnvironmentConfig;
+  /** Epoch ms timestamp of the last local edit for smart sync across sessions */
+  updatedAt?: number;
+  /** Invite code this state was last synced under */
+  sessionCode?: string;
 }
 
 export interface RoomPreset {
@@ -220,6 +224,7 @@ export interface Collaborator {
   color: string;
   device: 'desktop' | 'mobile';
   isHost: boolean;
+  joinedAt?: number;
 }
 
 export interface ScanDetection {

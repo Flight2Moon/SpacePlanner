@@ -155,6 +155,8 @@ interface PlannerStore {
   historyIndex: number;
   lastChangeSource: 'local' | 'remote';
   revision: number;
+  updatedAt: number;
+  sessionCode?: string;
 
   // Actions
   setUnit: (unit: UnitType) => void;
@@ -212,6 +214,8 @@ interface PlannerStore {
   redo: () => void;
 
   applyRemoteState: (state: SpaceStateData) => void;
+  setSessionCode: (code: string | undefined) => void;
+  flushToStorage: () => void;
   exportStateData: () => SpaceStateData;
 }
 
@@ -219,6 +223,7 @@ const initial = loadInitialState();
 
 export const usePlannerStore = create<PlannerStore>((set, get) => {
   const pushAndSave = (nextData: SpaceStateData, source: 'local' | 'remote' = 'local') => {
+    const now = source === 'remote' && nextData.updatedAt ? nextData.updatedAt : Date.now();
     const normalized: SpaceStateData = {
       room: nextData.room,
       items: nextData.items,
@@ -226,6 +231,8 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
       inventory: nextData.inventory ?? get().inventory,
       rearrangeMode: nextData.rearrangeMode ?? get().rearrangeMode,
       environment: nextData.environment ?? get().environment,
+      updatedAt: now,
+      sessionCode: nextData.sessionCode ?? get().sessionCode,
     };
     persistState(normalized);
     set((s) => {
@@ -241,6 +248,8 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         historyIndex: nextHistory.length - 1,
         lastChangeSource: source,
         revision: s.revision + 1,
+        updatedAt: now,
+        sessionCode: normalized.sessionCode,
       };
     });
   };
@@ -265,6 +274,8 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
     historyIndex: 0,
     lastChangeSource: 'local',
     revision: 0,
+    updatedAt: initial.updatedAt ?? 0,
+    sessionCode: initial.sessionCode,
 
     setUnit: (unit) => set({ unit }),
     setViewMode: (viewMode) => set({ viewMode }),
@@ -839,7 +850,12 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
 
     applyRemoteState: (state) => {
       const cloned = cloneState(state);
-      persistState(cloned);
+      const ts = cloned.updatedAt ?? Date.now();
+      const s = get();
+      // Preserve previous local state in undo history before applying remote state
+      const prevSnap = cloneState(s.exportStateData());
+      const nextHistory = [...s.history.slice(0, s.historyIndex + 1), prevSnap, cloned].slice(-40);
+      persistState({ ...cloned, updatedAt: ts });
       set((prev) => ({
         room: cloned.room,
         items: cloned.items,
@@ -849,9 +865,22 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         environment: cloned.environment
           ? { ...DEFAULT_ENVIRONMENT, ...cloned.environment }
           : prev.environment,
+        history: nextHistory,
+        historyIndex: nextHistory.length - 1,
         lastChangeSource: 'remote',
         revision: prev.revision + 1,
+        updatedAt: ts,
+        sessionCode: cloned.sessionCode ?? prev.sessionCode,
       }));
+    },
+
+    setSessionCode: (code) => {
+      set({ sessionCode: code });
+      persistState(get().exportStateData());
+    },
+
+    flushToStorage: () => {
+      persistState(get().exportStateData());
     },
 
     exportStateData: () => {
@@ -863,6 +892,8 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         inventory: s.inventory,
         rearrangeMode: s.rearrangeMode,
         environment: s.environment,
+        updatedAt: s.updatedAt,
+        sessionCode: s.sessionCode,
       });
     },
   };
