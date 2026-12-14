@@ -1,6 +1,7 @@
 import { InventoryItem, LeftoverDisposition, PlacedItem, RoomConfig, UnitType, WallOpening } from '../types/space';
 import { formatArea, formatLength, getDoorLeaves, getItemCorners, getRoomPolygon, isCustomPolygonRoom } from './geometry';
 import { triggerDownload } from './exportSTL';
+import { formatFileTimestamp } from './shareLink';
 
 const DISPOSITION_LABEL: Record<LeftoverDisposition, string> = {
   dispose: '폐기',
@@ -224,7 +225,7 @@ export function exportSpaceToDXF(
   const dxf = generateDXF(room, items, openings, options);
   const blob = new Blob([dxf], { type: 'application/dxf' });
   const safeName = (room.name || 'SpacePlanner').replace(/[^\w가-힣-]+/g, '_');
-  triggerDownload(blob, `${safeName}_2D_CAD.dxf`);
+  triggerDownload(blob, `${safeName}_2D_CAD_${formatFileTimestamp()}.dxf`);
 }
 
 /**
@@ -421,5 +422,5 @@ export function exportSpaceToSVG(
   const svg = generateArchitecturalSVG(room, items, openings, unit, options);
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const safeName = (room.name || 'SpacePlanner').replace(/[^\w가-힣-]+/g, '_');
-  triggerDownload(blob, `${safeName}_2D_Plan.svg`);
+  triggerDownload(blob, `${safeName}_2D_Plan_${formatFileTimestamp()}.svg`);
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 import { PlacedItem, RoomConfig, WallOpening } from '../types/space';
 import { buildSpace3DGroup } from './meshBuilder';
+import { formatFileTimestamp } from './shareLink';
 
 export function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -50,7 +51,7 @@ export function exportSpaceToSTL(
   const binary = exporter.parse(root, { binary: true });
   const blob = new Blob([binary], { type: 'application/octet-stream' });
   const safeName = (room.name || 'SpacePlanner').replace(/[^\w가-힣-]+/g, '_');
-  triggerDownload(blob, `${safeName}_3D.stl`);
+  triggerDownload(blob, `${safeName}_3D_${formatFileTimestamp()}.stl`);
 
   // Clean up temporary geometries/materials
   space.traverse((obj) => {

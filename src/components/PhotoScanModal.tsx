@@ -39,7 +39,6 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
     return () => stopCamera();
   }, [open]);
 
-  // Draw bounding boxes over scanned image
   useEffect(() => {
     const canvas = overlayCanvasRef.current;
     const img = imgRef.current;
@@ -56,7 +55,7 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
     ctx.clearRect(0, 0, w, h);
     for (const det of detections) {
       const [bx, by, bw, bh] = det.bbox;
-      ctx.strokeStyle = det.selected ? '#38bdf8' : '#64748b';
+      ctx.strokeStyle = det.selected ? '#ff7597' : '#a89a8b';
       ctx.lineWidth = Math.max(3, w / 220);
       ctx.strokeRect(bx, by, bw, bh);
 
@@ -64,7 +63,7 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
       const fontSize = Math.max(14, Math.round(w / 42));
       ctx.font = `700 ${fontSize}px sans-serif`;
       const tw = ctx.measureText(label).width + 12;
-      ctx.fillStyle = det.selected ? '#0284c7' : '#475569';
+      ctx.fillStyle = det.selected ? '#ff7597' : '#8c7d6e';
       ctx.fillRect(bx, Math.max(0, by - fontSize - 8), tw, fontSize + 8);
       ctx.fillStyle = '#ffffff';
       ctx.fillText(label, bx + 6, Math.max(fontSize, by - 4));
@@ -87,7 +86,7 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
         await videoRef.current.play();
       }
     } catch {
-      setErrorMsg('카메라에 접근할 수 없습니다. 브라우저 권한을 확인하거나 사진 업로드를 이용하세요.');
+      setErrorMsg('카메라에 접근할 수 없어요. 권한을 허용하거나 사진 업로드를 이용해 주세요.');
       setMode('upload');
     }
   };
@@ -131,13 +130,13 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
       const results = await analyzeSpacePhoto(img, room, setStatusMsg);
       setDetections(results);
       if (results.length === 0) {
-        setStatusMsg('인식된 가구가 없습니다. 공간 전체가 잘 보이는 밝은 사진으로 다시 시도해보세요.');
+        setStatusMsg('인식된 가구가 없어요. 방 전체가 밝게 나온 사진으로 다시 시도해 보세요.');
       } else {
-        setStatusMsg(`${results.length}개의 가구·가전을 감지했습니다! 아래에서 확인 후 공간에 배치하세요.`);
+        setStatusMsg(`${results.length}개의 가구·소품을 찾았어요! 확인 후 방에 놓아보세요.`);
       }
     } catch (err) {
       setErrorMsg(
-        `AI 분석 중 오류가 발생했습니다: ${err instanceof Error ? err.message : '알 수 없는 오류'}`
+        `AI 분석 중 오류가 발생했어요: ${err instanceof Error ? err.message : '알 수 없는 오류'}`
       );
     } finally {
       setLoading(false);
@@ -161,31 +160,33 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
   const selectedCount = detections.filter((d) => d.selected).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-sky-400" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3d352e]/45 p-4 backdrop-blur-xs">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#e6dccf] bg-[#fffdf9] text-[#3d352e] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#efe7dc] bg-[#faf6f0] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#eef7ff] text-[#2b6cb0]">
+              <Sparkles className="h-4 w-4" />
+            </div>
             <div>
-              <h2 className="text-sm font-bold">AI 사진 3D 공간 스캔 & 자동 사전 배치</h2>
-              <p className="text-[11px] text-slate-400">
-                100% 브라우저 로컬 AI로 사진 속 가구·가전을 인식하여 2D/3D 공간에 자동 배치합니다 (공동 작업 중이면 PC로 실시간 동기화)
+              <h2 className="text-sm font-extrabold">AI 사진 스캔 & 내 방 자동 꾸미기</h2>
+              <p className="text-[11px] text-[#8c7d6e]">
+                사진 한 장으로 방 안의 책상·의자·소파·침대·TV·냉장고·화분을 인식해 자동 배치합니다
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white">
+          <button
+            onClick={onClose}
+            className="rounded-xl p-1.5 text-[#8c7d6e] hover:bg-[#efe7dc] hover:text-[#3d352e]"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {/* Mode buttons */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium hover:border-blue-500 hover:bg-slate-700">
-              <Upload className="h-4 w-4 text-blue-400" />
-              <span>사진 업로드 / 휴대폰 앨범</span>
+            <label className="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#e3d9cc] bg-[#faf6f0] px-3.5 py-2 text-xs font-bold text-[#5c5046] hover:border-[#ff8fab] hover:bg-white">
+              <Upload className="h-4 w-4 text-[#ff7597]" />
+              <span>사진 업로드 / 앨범</span>
               <input
                 type="file"
                 accept="image/*"
@@ -197,44 +198,43 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
 
             <button
               onClick={startCamera}
-              className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium hover:border-emerald-500 hover:bg-slate-700"
+              className="flex items-center gap-2 rounded-2xl border border-[#e3d9cc] bg-[#faf6f0] px-3.5 py-2 text-xs font-bold text-[#5c5046] hover:border-[#52b788] hover:bg-white"
             >
-              <Camera className="h-4 w-4 text-emerald-400" />
-              <span>실시간 카메라 촬영</span>
+              <Camera className="h-4 w-4 text-[#52b788]" />
+              <span>카메라로 직접 찍기</span>
             </button>
 
             {imageUrl && (
               <button
                 onClick={runAnalysis}
                 disabled={loading}
-                className="ml-auto flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                className="ml-auto flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#ff7597] to-[#ff9770] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:opacity-95 disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                <span>{loading ? 'AI 분석 중...' : 'AI 가구 인식 실행'}</span>
+                <span>{loading ? 'AI 분석 중...' : 'AI 가구 찾기'}</span>
               </button>
             )}
           </div>
 
           {errorMsg && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-200">
+            <div className="rounded-2xl border border-[#f8a5b8] bg-[#fff0f3] px-3.5 py-2.5 text-xs font-semibold text-[#b8325b]">
               {errorMsg}
             </div>
           )}
 
           {statusMsg && !errorMsg && (
-            <div className="rounded-xl border border-sky-500/30 bg-sky-950/40 px-3.5 py-2 text-xs text-sky-200">
+            <div className="rounded-2xl border border-[#bde0fe] bg-[#f0f8ff] px-3.5 py-2 text-xs font-semibold text-[#2b6cb0]">
               {statusMsg}
             </div>
           )}
 
-          {/* Camera Live View */}
           {mode === 'camera' && (
-            <div className="relative overflow-hidden rounded-xl border border-slate-700 bg-black">
+            <div className="relative overflow-hidden rounded-2xl border border-[#e3d9cc] bg-black">
               <video ref={videoRef} playsInline muted className="max-h-80 w-full object-contain" />
               <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
                 <button
                   onClick={captureFromCamera}
-                  className="flex items-center gap-2 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-slate-950 shadow-lg hover:bg-emerald-400"
+                  className="flex items-center gap-2 rounded-full bg-[#52b788] px-5 py-2 text-xs font-extrabold text-white shadow-lg hover:bg-[#40916c]"
                 >
                   <Camera className="h-4 w-4" /> 이 장면 촬영하기
                 </button>
@@ -243,7 +243,7 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
                     stopCamera();
                     setMode('upload');
                   }}
-                  className="rounded-full bg-slate-800/90 px-4 py-2 text-xs text-slate-200"
+                  className="rounded-full bg-white/90 px-4 py-2 text-xs font-bold text-[#3d352e]"
                 >
                   취소
                 </button>
@@ -251,9 +251,8 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
             </div>
           )}
 
-          {/* Image Preview + Bounding Box Overlay */}
           {mode === 'upload' && imageUrl && (
-            <div className="relative flex justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+            <div className="relative flex justify-center overflow-hidden rounded-2xl border border-[#efe7dc] bg-[#faf6f0]">
               <div className="relative inline-block">
                 <img
                   ref={imgRef}
@@ -271,29 +270,28 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
           )}
 
           {mode === 'upload' && !imageUrl && (
-            <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-700 bg-slate-950/50 text-center">
-              <Camera className="mb-2 h-8 w-8 text-slate-500" />
-              <p className="text-xs font-medium text-slate-300">
-                방·사무실·거실 사진을 업로드하거나 휴대폰 카메라로 촬영하세요.
+            <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-[#dfd5c7] bg-[#faf6f0] text-center">
+              <Camera className="mb-2 h-8 w-8 text-[#b0a191]" />
+              <p className="text-xs font-bold text-[#5c5046]">
+                꾸미고 싶은 방 사진을 업로드하거나 카메라로 촬영해 보세요!
               </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                의자, 소파, 책상, 침대, TV, 냉장고, 싱크대, 변기, 화분 등을 자동 인식하여 사전 배치합니다.
+              <p className="mt-1 text-[11px] text-[#8c7d6e]">
+                의자, 소파, 책상, 침대, TV, 냉장고, 싱크대, 화분 등을 자동으로 찾아 방에 놓아줍니다.
               </p>
             </div>
           )}
 
-          {/* Detected items checklist */}
           {detections.length > 0 && (
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-200">
-                  인식된 가구 목록 ({selectedCount}/{detections.length} 선택됨)
+                <span className="font-bold text-[#3d352e]">
+                  찾은 가구 ({selectedCount}/{detections.length} 선택됨)
                 </span>
                 <button
                   onClick={runAnalysis}
-                  className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-white"
+                  className="flex items-center gap-1 text-[11px] font-semibold text-[#8c7d6e] hover:text-[#3d352e]"
                 >
-                  <RefreshCw className="h-3 w-3" /> 다시 분석
+                  <RefreshCw className="h-3 w-3" /> 다시 찾기
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -301,24 +299,26 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
                   <button
                     key={det.id}
                     onClick={() => toggleDetection(det.id)}
-                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    className={`flex items-center justify-between rounded-2xl border px-3 py-2 text-left text-xs transition ${
                       det.selected
-                        ? 'border-sky-500/60 bg-sky-950/30 text-white'
-                        : 'border-slate-800 bg-slate-950/40 text-slate-500'
+                        ? 'border-[#ff8fab] bg-[#fff5f8] text-[#3d352e]'
+                        : 'border-[#efe7dc] bg-[#faf6f0] text-[#9c8c7c]'
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <div
                         className={`flex h-4 w-4 items-center justify-center rounded border ${
-                          det.selected ? 'border-sky-400 bg-sky-500 text-slate-950' : 'border-slate-600'
+                          det.selected
+                            ? 'border-[#ff7597] bg-[#ff7597] text-white'
+                            : 'border-[#cfc3b4] bg-white'
                         }`}
                       >
                         {det.selected && <Check className="h-3 w-3" />}
                       </div>
                       <div>
-                        <div className="font-semibold">{det.label}</div>
-                        <div className="text-[10px] text-slate-400">
-                          추정 위치: X {det.estimatedX}cm, Z {det.estimatedZ}cm · 신뢰도 {Math.round(det.score * 100)}%
+                        <div className="font-bold">{det.label}</div>
+                        <div className="text-[10px] text-[#8c7d6e]">
+                          위치 X {det.estimatedX}cm, Z {det.estimatedZ}cm · {Math.round(det.score * 100)}%
                         </div>
                       </div>
                     </div>
@@ -329,20 +329,19 @@ export const PhotoScanModal: React.FC<PhotoScanModalProps> = ({ open, onClose })
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-2 border-t border-slate-800 px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-[#efe7dc] bg-[#faf6f0]/70 px-5 py-3.5">
           <button
             onClick={onClose}
-            className="rounded-xl border border-slate-700 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800"
+            className="rounded-xl border border-[#e3d9cc] bg-white px-4 py-2 text-xs font-bold text-[#6e6053] hover:bg-[#faf6f0]"
           >
             닫기
           </button>
           <button
             onClick={handleApplyToRoom}
             disabled={selectedCount === 0}
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+            className="rounded-xl bg-[#52b788] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#40916c] disabled:opacity-40"
           >
-            선택한 {selectedCount}개 공간에 자동 배치
+            선택한 {selectedCount}개 방에 배치하기
           </button>
         </div>
       </div>

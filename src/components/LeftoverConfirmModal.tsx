@@ -31,34 +31,32 @@ export const LeftoverConfirmModal: React.FC<LeftoverConfirmModalProps> = ({ open
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-amber-500/40 bg-slate-900 text-slate-100 shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 bg-amber-950/30 px-5 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3d352e]/45 p-4 backdrop-blur-xs">
+      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#e6dccf] bg-[#fffdf9] text-[#3d352e] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#efe7dc] bg-[#fff6eb] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" />
+            <AlertTriangle className="h-5 w-5 shrink-0 text-[#e76f51]" />
             <div>
-              <h2 className="text-sm font-bold text-amber-200">
-                남아있는 보유 물품이 {inventory.length}개 있습니다!
+              <h2 className="text-sm font-extrabold text-[#3d352e]">
+                보관함에 남은 가구·소품이 {inventory.length}개 있어요!
               </h2>
-              <p className="text-[11px] text-slate-300">
-                각 물품을 폐기·보관·이동 중 어떻게 처리할지 선택하고 메모를 남겨주세요. 나중에 2D CAD 도면 하단에 함께 출력할 수 있습니다.
+              <p className="text-[11px] text-[#7a6d60]">
+                각 물품을 폐기·보관·이동 중 어떻게 처리할지 적어두면 2D CAD 도면 하단 표로도 출력할 수 있어요.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-xl p-1.5 text-[#8c7d6e] hover:bg-[#efe7dc] hover:text-[#3d352e]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Leftover items list */}
         <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
           {inventory.length === 0 ? (
-            <div className="py-8 text-center text-xs text-emerald-300">
-              모든 물품이 공간에 다시 배치되었습니다! 아래 버튼을 눌러 확정하세요.
+            <div className="py-8 text-center text-xs font-bold text-[#2f855a]">
+              모든 물품이 방 안에 다시 놓였어요! 아래 버튼을 눌러 확정해 주세요.
             </div>
           ) : (
             inventory.map((item) => {
@@ -66,54 +64,53 @@ export const LeftoverConfirmModal: React.FC<LeftoverConfirmModalProps> = ({ open
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl border border-slate-800 bg-slate-950/75 p-3.5"
+                  className="rounded-2xl border border-[#efe7dc] bg-[#faf6f0] p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div
-                        className="h-8 w-8 shrink-0 rounded-lg border border-white/15"
+                        className="h-8 w-8 shrink-0 rounded-xl border border-black/10"
                         style={{ backgroundColor: item.color }}
                       />
                       <div>
-                        <div className="text-xs font-bold text-white">{item.name}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-xs font-bold text-[#3d352e]">{item.name}</div>
+                        <div className="text-[11px] text-[#8c7d6e]">
                           규격: {formatLength(item.width, unit)} × {formatLength(item.depth, unit)}{' '}
-                          × 높이 {formatLength(item.height, unit)}
+                          × H{formatLength(item.height, unit)}
                         </div>
                       </div>
                     </div>
 
                     <button
                       onClick={() => placeFromInventory(item.id)}
-                      className="flex items-center gap-1 rounded-lg border border-blue-500/40 bg-blue-950/40 px-2.5 py-1 text-[11px] font-medium text-blue-300 hover:bg-blue-900/50"
+                      className="flex items-center gap-1 rounded-xl border border-[#90cdf4] bg-white px-2.5 py-1 text-[11px] font-bold text-[#2b6cb0] hover:bg-[#f0f8ff]"
                     >
-                      <PackagePlus className="h-3.5 w-3.5" /> 공간에 다시 배치
+                      <PackagePlus className="h-3.5 w-3.5" /> 방에 다시 놓기
                     </button>
                   </div>
 
-                  {/* Disposition buttons + note */}
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                     <div className="flex shrink-0 gap-1">
                       {DISPOSITION_OPTIONS.map((opt) => {
                         const active = currentDisp === opt.value;
                         const activeStyle =
                           opt.value === 'dispose'
-                            ? 'bg-rose-600 text-white border-rose-500'
+                            ? 'bg-[#e05780] text-white border-[#e05780]'
                             : opt.value === 'store'
-                            ? 'bg-amber-600 text-white border-amber-500'
+                            ? 'bg-[#f4a261] text-white border-[#f4a261]'
                             : opt.value === 'relocate'
-                            ? 'bg-sky-600 text-white border-sky-500'
-                            : 'bg-slate-600 text-white border-slate-500';
+                            ? 'bg-[#4ea8de] text-white border-[#4ea8de]'
+                            : 'bg-[#6e6053] text-white border-[#6e6053]';
                         return (
                           <button
                             key={opt.value}
                             onClick={() =>
                               updateInventoryItem(item.id, { disposition: opt.value })
                             }
-                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                            className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
                               active
                                 ? activeStyle
-                                : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-white'
+                                : 'border-[#e3d9cc] bg-white text-[#6e6053] hover:bg-[#fffdf9]'
                             }`}
                           >
                             {opt.label}
@@ -128,8 +125,8 @@ export const LeftoverConfirmModal: React.FC<LeftoverConfirmModalProps> = ({ open
                       onChange={(e) =>
                         updateInventoryItem(item.id, { dispositionNote: e.target.value })
                       }
-                      placeholder="처리 계획 메모 (예: 지하 창고 보관, 폐기 스티커, 회의실 B 이동)"
-                      className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
+                      placeholder="메모 (예: 창고 보관, 당근 나눔, 작은방 이동)"
+                      className="flex-1 rounded-xl border border-[#e3d9cc] bg-white px-3 py-1.5 text-xs text-[#3d352e] placeholder:text-[#a89a8b] focus:border-[#ff8fab] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -138,20 +135,19 @@ export const LeftoverConfirmModal: React.FC<LeftoverConfirmModalProps> = ({ open
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-800 px-5 py-3.5">
+        <div className="flex items-center justify-between border-t border-[#efe7dc] bg-[#faf6f0]/70 px-5 py-3.5">
           <button
             onClick={onClose}
-            className="rounded-xl border border-slate-700 px-4 py-2 text-xs text-slate-300 hover:bg-slate-800"
+            className="rounded-xl border border-[#e3d9cc] bg-white px-4 py-2 text-xs font-bold text-[#6e6053] hover:bg-[#faf6f0]"
           >
-            돌아가서 계속 재배치
+            계속 배치하기
           </button>
           <button
             onClick={handleConfirm}
-            className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+            className="flex items-center gap-1.5 rounded-xl bg-[#52b788] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#40916c]"
           >
             <CheckCircle2 className="h-4 w-4" />
-            처리 계획 저장 후 재배치 확정
+            저장하고 배치 확정하기
           </button>
         </div>
       </div>

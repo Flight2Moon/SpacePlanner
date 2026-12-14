@@ -9,7 +9,7 @@ import {
   Undo2,
   Redo2,
   Camera,
-  Users,
+  Share2,
   Download,
   Magnet,
   PanelLeft,
@@ -17,6 +17,7 @@ import {
   Archive,
   CheckCircle2,
   Sun,
+  Sparkles,
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -69,29 +70,35 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const viewModes: { id: ViewMode; label: string; icon: React.ReactNode }[] = [
     { id: '2d', label: '2D 도면', icon: <Square className="h-3.5 w-3.5" /> },
-    { id: 'split', label: '분할', icon: <Columns2 className="h-3.5 w-3.5" /> },
-    { id: '3d', label: '3D 뷰', icon: <Box className="h-3.5 w-3.5" /> },
+    { id: 'split', label: '함께 보기', icon: <Columns2 className="h-3.5 w-3.5" /> },
+    { id: '3d', label: '3D 룸', icon: <Box className="h-3.5 w-3.5" /> },
   ];
 
   return (
-    <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 text-slate-100">
-      {/* Left: Brand & Sidebar toggles & Presets */}
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[#e6dccf] bg-[#fffdf9] px-3 text-[#3d352e] shadow-2xs">
+      {/* Left: Brand & Sidebar toggle & Room Presets */}
       <div className="flex items-center gap-2">
         <button
           onClick={onToggleLeft}
-          title="가구 카탈로그 열기/닫기"
-          className={`rounded-lg p-1.5 ${showLeft ? 'bg-slate-800 text-blue-400' : 'text-slate-400 hover:bg-slate-800'}`}
+          title="꾸미기 카탈로그 열기/닫기"
+          className={`rounded-xl p-2 transition ${
+            showLeft
+              ? 'bg-[#ffe5ec] text-[#e05780]'
+              : 'text-[#8c7d6e] hover:bg-[#f3ece2] hover:text-[#3d352e]'
+          }`}
         >
           <PanelLeft className="h-4 w-4" />
         </button>
 
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-600 font-black text-white shadow">
-            S
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff8fab] to-[#ffb5a7] text-white shadow-sm">
+            <Sparkles className="h-4 w-4" />
           </div>
           <div className="hidden sm:block">
-            <div className="text-xs font-extrabold tracking-tight text-white">SpacePlanner</div>
-            <div className="text-[10px] text-slate-400">2D/3D · AI 스캔 · CAD</div>
+            <div className="text-xs font-extrabold tracking-tight text-[#3d352e]">
+              SpacePlanner
+            </div>
+            <div className="text-[10px] font-medium text-[#9c8c7c]">My Dream Room & CAD</div>
           </div>
         </div>
 
@@ -103,10 +110,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               e.target.value = '';
             }
           }}
-          className="ml-1 hidden rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none md:block"
+          className="ml-1 hidden rounded-xl border border-[#e6dccf] bg-[#faf6f0] px-2.5 py-1.5 text-[11px] font-semibold text-[#5c5046] transition hover:border-[#ff8fab] focus:border-[#ff8fab] focus:outline-none md:block"
         >
           <option value="" disabled>
-            공간 프리셋 불러오기...
+            🏠 방 테마 불러오기...
           </option>
           {ROOM_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -116,17 +123,17 @@ export const TopBar: React.FC<TopBarProps> = ({
         </select>
       </div>
 
-      {/* Center: View Switcher + Undo/Redo + Unit + Snap */}
+      {/* Center: View Switcher + Undo/Redo + Snap + Unit */}
       <div className="flex items-center gap-1.5">
-        <div className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+        <div className="flex items-center rounded-2xl border border-[#e6dccf] bg-[#f5efe6] p-1">
           {viewModes.map((m) => (
             <button
               key={m.id}
               onClick={() => setViewMode(m.id)}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              className={`flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold transition ${
                 viewMode === m.id
-                  ? 'bg-blue-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-white text-[#e05780] shadow-xs'
+                  : 'text-[#7a6d60] hover:text-[#3d352e]'
               }`}
             >
               {m.icon}
@@ -140,7 +147,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={undo}
             disabled={historyIndex <= 0}
             title="실행 취소 (Ctrl+Z)"
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+            className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#f3ece2] disabled:opacity-30"
           >
             <Undo2 className="h-4 w-4" />
           </button>
@@ -148,15 +155,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             onClick={redo}
             disabled={historyIndex >= historyLen - 1}
             title="다시 실행 (Ctrl+Y)"
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30"
+            className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#f3ece2] disabled:opacity-30"
           >
             <Redo2 className="h-4 w-4" />
           </button>
           <button
             onClick={toggleSnapToGrid}
-            title="격자 스냅 (5cm)"
-            className={`rounded-lg p-1.5 ${
-              snapToGrid ? 'bg-blue-600/20 text-blue-400' : 'text-slate-400 hover:bg-slate-800'
+            title="자석 격자 스냅 (5cm)"
+            className={`rounded-xl p-1.5 transition ${
+              snapToGrid
+                ? 'bg-[#ffe5ec] text-[#e05780]'
+                : 'text-[#8c7d6e] hover:bg-[#f3ece2]'
             }`}
           >
             <Magnet className="h-4 w-4" />
@@ -164,7 +173,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           <select
             value={unit}
             onChange={(e) => setUnit(e.target.value as UnitType)}
-            className="rounded-lg border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-slate-200"
+            className="rounded-xl border border-[#e6dccf] bg-[#faf6f0] px-2 py-1 text-[11px] font-semibold text-[#5c5046]"
           >
             <option value="cm">cm</option>
             <option value="m">m</option>
@@ -173,19 +182,19 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
       </div>
 
-      {/* Right: Environment Sim, Rearrange Mode, AI Photo Scan, Collab, Export, Right Sidebar toggle */}
+      {/* Right: Environment, Rearrange, AI Scan, Share Link, Export, Inspector Toggle */}
       <div className="flex items-center gap-1.5">
         <button
           onClick={onToggleEnv}
-          title="채광(햇빛)·실내 조명·바람 통풍 시뮬레이션"
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+          title="햇살·조명·바람 시뮬레이션"
+          className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
             envOpen || envActive
-              ? 'border-amber-400/60 bg-amber-500/25 text-amber-200'
-              : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+              ? 'border-[#f4a261] bg-[#fff3e0] text-[#c86d25]'
+              : 'border-[#e6dccf] bg-[#faf6f0] text-[#5c5046] hover:bg-[#f3ece2]'
           }`}
         >
-          <Sun className="h-3.5 w-3.5 text-amber-400" />
-          <span className="hidden lg:inline">채광·바람</span>
+          <Sun className="h-3.5 w-3.5 text-[#f4a261]" />
+          <span className="hidden lg:inline">햇살·조명</span>
         </button>
 
         {rearrangeMode ? (
@@ -194,27 +203,27 @@ export const TopBar: React.FC<TopBarProps> = ({
               if (inventoryCount > 0) onRequestConfirmRearrange();
               else finalizeRearrange();
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-emerald-500/60 bg-emerald-600/25 px-2.5 py-1.5 text-xs font-bold text-emerald-300 transition hover:bg-emerald-600/40"
+            className="flex items-center gap-1.5 rounded-xl border border-[#52b788] bg-[#d8f3dc] px-2.5 py-1.5 text-xs font-bold text-[#1b6b46] transition hover:bg-[#b7e4c7]"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>재배치 확정{inventoryCount > 0 ? ` (${inventoryCount})` : ''}</span>
+            <span>배치 확정{inventoryCount > 0 ? ` (${inventoryCount})` : ''}</span>
           </button>
         ) : (
           <button
             onClick={enterRearrangeMode}
-            title="현재 보유 가구를 확정하고 재배치 모드 시작"
-            className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-600/20 px-2.5 py-1.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-600/35"
+            title="보유 가구를 보관함에 넣고 재배치하기"
+            className="flex items-center gap-1.5 rounded-xl border border-[#e6dccf] bg-[#faf6f0] px-2.5 py-1.5 text-xs font-bold text-[#5c5046] transition hover:bg-[#f3ece2]"
           >
-            <Archive className="h-3.5 w-3.5" />
+            <Archive className="h-3.5 w-3.5 text-[#d97706]" />
             <span className="hidden md:inline">
-              재배치{inventoryCount > 0 ? ` (${inventoryCount})` : ''}
+              보관·재배치{inventoryCount > 0 ? ` (${inventoryCount})` : ''}
             </span>
           </button>
         )}
 
         <button
           onClick={onOpenScan}
-          className="flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-600/20 px-2.5 py-1.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-600/35"
+          className="flex items-center gap-1.5 rounded-xl border border-[#bde0fe] bg-[#eef7ff] px-2.5 py-1.5 text-xs font-bold text-[#2b6cb0] transition hover:bg-[#dceeff]"
         >
           <Camera className="h-3.5 w-3.5" />
           <span className="hidden md:inline">AI 스캔</span>
@@ -222,30 +231,34 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         <button
           onClick={onOpenCollab}
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+          className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
             collabConnected
-              ? 'border-emerald-500/50 bg-emerald-600/25 text-emerald-300'
-              : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+              ? 'border-[#52b788] bg-[#d8f3dc] text-[#1b6b46]'
+              : 'border-[#ffc8dd] bg-[#fff0f5] text-[#d64572] hover:bg-[#ffe0eb]'
           }`}
         >
-          <Users className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">
-            {collabConnected ? `공동작업 (${peerCount})` : '공유·협업'}
+          <Share2 className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">
+            {collabConnected ? `실시간 (${peerCount})` : '공유 링크'}
           </span>
         </button>
 
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+          className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#ff7597] to-[#ff9770] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:opacity-95"
         >
           <Download className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">내보내기</span>
+          <span className="hidden sm:inline">저장·CAD</span>
         </button>
 
         <button
           onClick={onToggleRight}
-          title="속성 패널 열기/닫기"
-          className={`rounded-lg p-1.5 ${showRight ? 'bg-slate-800 text-blue-400' : 'text-slate-400 hover:bg-slate-800'}`}
+          title="꾸미기·치수 패널 열기/닫기"
+          className={`rounded-xl p-2 transition ${
+            showRight
+              ? 'bg-[#ffe5ec] text-[#e05780]'
+              : 'text-[#8c7d6e] hover:bg-[#f3ece2] hover:text-[#3d352e]'
+          }`}
         >
           <PanelRight className="h-4 w-4" />
         </button>

@@ -8,10 +8,10 @@ export const DISPOSITION_META: Record<
   LeftoverDisposition,
   { label: string; badgeClass: string }
 > = {
-  dispose: { label: '폐기', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
-  store: { label: '별도 보관', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
-  relocate: { label: '타 공간 이동', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
-  other: { label: '기타', badgeClass: 'bg-slate-600/30 text-slate-300 border-slate-500/40' },
+  dispose: { label: '폐기', badgeClass: 'bg-[#fff0f3] text-[#c93b63] border-[#f8a5b8]' },
+  store: { label: '별도 보관', badgeClass: 'bg-[#fff6eb] text-[#b45309] border-[#f4a261]' },
+  relocate: { label: '타 공간 이동', badgeClass: 'bg-[#f0f8ff] text-[#2b6cb0] border-[#90cdf4]' },
+  other: { label: '기타', badgeClass: 'bg-[#faf6f0] text-[#6e6053] border-[#e3d9cc]' },
 };
 
 interface RearrangeTrayProps {
@@ -40,19 +40,18 @@ export const RearrangeTray: React.FC<RearrangeTrayProps> = ({ onRequestConfirm }
   };
 
   return (
-    <div className="shrink-0 border-t border-amber-500/40 bg-slate-900/95 px-3 py-2 text-slate-100 shadow-2xl">
-      {/* Tray Header */}
+    <div className="shrink-0 border-t border-[#e6dccf] bg-[#fffdf9] px-3.5 py-2.5 text-[#3d352e] shadow-lg">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <Archive className="h-4 w-4 text-amber-400" />
-          <span className="font-bold text-amber-300">
-            {rearrangeMode ? '재배치 모드 · 보유 물품 대기함' : '미배치 보유 물품 (폐기·보관 목록)'}
+          <Archive className="h-4 w-4 text-[#e29578]" />
+          <span className="font-extrabold text-[#3d352e]">
+            {rearrangeMode ? '보유 가구 보관함 · 재배치 모드' : '미배치 보유 가구 (폐기·보관 목록)'}
           </span>
-          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-            남은 물품 {inventory.length}개
+          <span className="rounded-full bg-[#fff3e0] px-2 py-0.5 text-[11px] font-bold text-[#c86d25]">
+            {inventory.length}개 보관 중
           </span>
-          <span className="hidden text-[11px] text-slate-400 sm:inline">
-            카드를 클릭하면 정확한 기존 치수 그대로 공간에 다시 배치됩니다
+          <span className="hidden text-[11px] text-[#8c7d6e] sm:inline">
+            카드를 클릭하면 원래 치수·색상 그대로 방에 다시 놓입니다
           </span>
         </div>
 
@@ -60,36 +59,35 @@ export const RearrangeTray: React.FC<RearrangeTrayProps> = ({ onRequestConfirm }
           {rearrangeMode && items.length > 0 && (
             <button
               onClick={stashAllToInventory}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-amber-500/60 hover:bg-slate-700"
+              className="rounded-xl border border-[#e3d9cc] bg-[#faf6f0] px-2.5 py-1 text-[11px] font-bold text-[#5c5046] hover:border-[#f4a261] hover:bg-[#fff6eb]"
             >
-              전체 회수 ({items.length})
+              방 전체 비우고 보관함에 담기 ({items.length})
             </button>
           )}
 
           {rearrangeMode ? (
             <button
               onClick={handleConfirmClick}
-              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500"
+              className="flex items-center gap-1 rounded-xl bg-[#52b788] px-3 py-1 text-xs font-bold text-white shadow-2xs hover:bg-[#40916c]"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              재배치 확정
+              배치 확정
             </button>
           ) : (
             <button
               onClick={onRequestConfirm}
-              className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-600/20 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-600/35"
+              className="flex items-center gap-1 rounded-xl border border-[#f4a261] bg-[#fff6eb] px-2.5 py-1 text-[11px] font-bold text-[#c86d25] hover:bg-[#ffedd5]"
             >
               <ClipboardEdit className="h-3.5 w-3.5" />
-              처리 계획(폐기·메모) 편집
+              처리 계획(폐기·메모) 작성
             </button>
           )}
         </div>
       </div>
 
-      {/* Horizontal Card Deck */}
       {inventory.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-700/80 bg-slate-950/50 py-3 text-center text-xs text-slate-400">
-          모든 보유 물품이 공간에 배치되었습니다! 우측 상단 <strong className="text-emerald-400">재배치 확정</strong>을 누르거나, 가구를 선택해 보관함으로 회수할 수 있습니다.
+        <div className="rounded-2xl border border-dashed border-[#e3d9cc] bg-[#faf6f0] py-3 text-center text-xs text-[#8c7d6e]">
+          보관함이 비어 있어요! 가구를 선택해 <strong>보관함에 넣어두기</strong>를 누르거나 우측 상단 <strong>배치 확정</strong>을 눌러주세요.
         </div>
       ) : (
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -98,36 +96,36 @@ export const RearrangeTray: React.FC<RearrangeTrayProps> = ({ onRequestConfirm }
             return (
               <div
                 key={item.id}
-                className="group relative flex w-52 shrink-0 items-center gap-2.5 rounded-xl border border-slate-700/80 bg-slate-950/80 p-2 transition hover:border-amber-400/70 hover:bg-slate-800/90"
+                className="group relative flex w-54 shrink-0 items-center gap-2.5 rounded-2xl border border-[#e6dccf] bg-[#faf6f0] p-2 transition hover:-translate-y-0.5 hover:border-[#ff8fab] hover:bg-white hover:shadow-xs"
               >
                 <button
                   onClick={() => placeFromInventory(item.id)}
                   className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                  title="클릭하여 공간에 다시 배치"
+                  title="클릭하여 방에 다시 놓기"
                 >
                   <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 shadow-inner"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-black/10 shadow-inner"
                     style={{ backgroundColor: item.color }}
                   >
-                    <PackagePlus className="h-4 w-4 text-slate-900 opacity-0 transition group-hover:opacity-100" />
+                    <PackagePlus className="h-4 w-4 text-[#3d352e] opacity-0 transition group-hover:opacity-100" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
-                      <span className="truncate text-xs font-bold text-white">{item.name}</span>
+                      <span className="truncate text-xs font-bold text-[#3d352e]">{item.name}</span>
                       {meta && !rearrangeMode && (
                         <span
-                          className={`shrink-0 rounded border px-1 py-0.2 text-[9px] font-semibold ${meta.badgeClass}`}
+                          className={`shrink-0 rounded-md border px-1 py-0.2 text-[9px] font-bold ${meta.badgeClass}`}
                         >
                           {meta.label}
                         </span>
                       )}
                     </div>
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-[10px] font-medium text-[#8c7d6e]">
                       {formatLength(item.width, unit)} × {formatLength(item.depth, unit)} × H
                       {formatLength(item.height, unit)}
                     </div>
                     {item.dispositionNote && (
-                      <div className="truncate text-[10px] text-amber-300/90">
+                      <div className="truncate text-[10px] font-medium text-[#c86d25]">
                         메모: {item.dispositionNote}
                       </div>
                     )}
@@ -135,8 +133,8 @@ export const RearrangeTray: React.FC<RearrangeTrayProps> = ({ onRequestConfirm }
                 </button>
                 <button
                   onClick={() => removeInventoryItem(item.id)}
-                  title="목록에서 영구 제거"
-                  className="rounded-md p-1 text-slate-500 hover:bg-rose-950/60 hover:text-rose-400"
+                  title="목록에서 완전 제거"
+                  className="rounded-lg p-1 text-[#a89a8b] hover:bg-[#fff0f3] hover:text-[#d64572]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

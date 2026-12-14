@@ -24,7 +24,9 @@ export function isLightFixture(item: PlacedItem): boolean {
     item.archetype === 'floor-lamp' ||
     item.archetype === 'ceiling-light' ||
     item.archetype === 'pendant-light' ||
-    item.archetype === 'spotlight'
+    item.archetype === 'spotlight' ||
+    item.archetype === 'desk-lamp' ||
+    item.archetype === 'neon-sign'
   );
 }
 

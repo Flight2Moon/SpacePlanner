@@ -28,7 +28,20 @@ export const DEFAULT_ENVIRONMENT: EnvironmentConfig = {
   windFromDeg: 180,
   windSpeed: 4,
 };
-import { buildFloorShapePreset, clampOpeningOffset, FloorShapePreset } from '../utils/geometry';
+import {
+  buildFloorShapePreset,
+  clampOpeningOffset,
+  computeAutoSurfaceElevation,
+  computeChairTuckPose,
+  degToRad,
+  findNearestDeskForChair,
+  FloorShapePreset,
+  isDeskOrTable,
+  isPointOverItem,
+  isStackableProp,
+  isSurfaceFurniture,
+  isTuckableChair,
+} from '../utils/geometry';
 
 const STORAGE_KEY = 'spaceplanner_state_v1';
 
@@ -74,6 +87,27 @@ function getShortBaseName(archetype: MeshArchetype, fallback: string): string {
   if (archetype === 'ceiling-light') return '천장 조명';
   if (archetype === 'pendant-light') return '펜던트 조명';
   if (archetype === 'spotlight') return '스포트라이트';
+  if (archetype === 'pc-tower') return 'PC 본체';
+  if (archetype === 'laptop') return '노트북';
+  if (archetype === 'keyboard-pad') return '키보드';
+  if (archetype === 'speakers') return '스피커';
+  if (archetype === 'desk-lamp') return '탁상 스탠드';
+  if (archetype === 'book-stack') return '책 묶음';
+  if (archetype === 'book-row') return '책꽂이';
+  if (archetype === 'mug-cup') return '머그컵';
+  if (archetype === 'mini-plant') return '다육이';
+  if (archetype === 'microwave') return '전자레인지';
+  if (archetype === 'coffee-machine') return '커피머신';
+  if (archetype === 'toaster') return '토스터기';
+  if (archetype === 'mini-fridge') return '미니 냉장고';
+  if (archetype === 'rug-rect' || archetype === 'rug-round') return '러그';
+  if (archetype === 'beanbag') return '빈백';
+  if (archetype === 'cat-bed') return '반려 방석';
+  if (archetype === 'wall-shelf') return '벽선반';
+  if (archetype === 'wall-poster') return '액자';
+  if (archetype === 'neon-sign') return '네온사인';
+  if (archetype === 'standing-mirror') return '전신거울';
+  if (archetype === 'guitar-stand') return '기타';
   if (archetype === 'custom-box') return '커스텀 가구';
   return fallback;
 }
@@ -190,6 +224,8 @@ interface PlannerStore {
   updateItem: (id: string, partial: Partial<PlacedItem>, commitHistory?: boolean) => void;
   duplicateItem: (id: string) => void;
   removeItem: (id: string) => void;
+  toggleChairTuck: (chairId: string) => boolean;
+  tuckChairsAroundDesk: (deskId: string, tuckIn: boolean) => number;
 
   // Rearrange / Inventory (Clash of Clans style)
   enterRearrangeMode: () => void;
@@ -428,26 +464,57 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
         ? trimmed
         : getNextAutoName(catalogItem.archetype, catalogItem.name, s.items, s.inventory);
 
-      const newItem: PlacedItem = {
+      // If adding a stackable prop while a desk/shelf/counter is selected, place it directly onto that surface!
+      let spawnX = options?.x !== undefined ? options.x : Math.round(s.room.width / 2);
+      let spawnZ = options?.z !== undefined ? options.z : Math.round(s.room.depth / 2);
+      let spawnRot = 0;
+
+      if (
+        options?.x === undefined &&
+        catalogItem.stackable &&
+        s.selection?.kind === 'item'
+      ) {
+        const selItem = s.items.find((i) => i.id === s.selection?.id);
+        if (selItem && isSurfaceFurniture(selItem)) {
+          const jitter = ((s.items.length % 5) - 2) * 12;
+          const rad = degToRad(selItem.rotation);
+          spawnX = Math.round(selItem.x + Math.cos(rad) * jitter);
+          spawnZ = Math.round(selItem.z + Math.sin(rad) * jitter);
+          spawnRot = selItem.rotation;
+        }
+      }
+
+      const tempItem: PlacedItem = {
         id,
         catalogId: catalogItem.id,
         name: finalName,
         category: catalogItem.category,
         archetype: catalogItem.archetype,
-        x: options?.x !== undefined ? options.x : Math.round(s.room.width / 2),
-        z: options?.z !== undefined ? options.z : Math.round(s.room.depth / 2),
+        x: spawnX,
+        z: spawnZ,
         elevation: catalogItem.elevation ?? 0,
         width: catalogItem.width,
         depth: catalogItem.depth,
         height: catalogItem.height,
-        rotation: 0,
+        rotation: spawnRot,
         color: catalogItem.color,
         accentColor: catalogItem.accentColor,
       };
+
+      if (isStackableProp(tempItem)) {
+        tempItem.elevation = computeAutoSurfaceElevation(tempItem, spawnX, spawnZ, s.items);
+      }
+
+      // Put rugs at the start of items array so they render underneath furniture in 2D!
+      const nextItems =
+        tempItem.archetype === 'rug-rect' || tempItem.archetype === 'rug-round'
+          ? [tempItem, ...s.items]
+          : [...s.items, tempItem];
+
       set({ selection: { kind: 'item', id } });
       pushAndSave({
         room: s.room,
-        items: [...s.items, newItem],
+        items: nextItems,
         openings: s.openings,
       });
       return id;
@@ -498,22 +565,76 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
 
     updateItem: (id, partial, commitHistory = false) => {
       const s = get();
+      const orig = s.items.find((i) => i.id === id);
+      if (!orig) return;
+
+      const nextRot =
+        partial.rotation !== undefined
+          ? ((partial.rotation % 360) + 360) % 360
+          : orig.rotation;
+      const nextX = partial.x ?? orig.x;
+      const nextZ = partial.z ?? orig.z;
+      const movedXZ = partial.x !== undefined || partial.z !== undefined;
+      const rotated = partial.rotation !== undefined && nextRot !== orig.rotation;
+
+      // Auto surface elevation when moving stackable props across desks/shelves/floor
+      let nextElevation = partial.elevation ?? orig.elevation;
+      if (movedXZ && partial.elevation === undefined && isStackableProp(orig)) {
+        nextElevation = computeAutoSurfaceElevation(orig, nextX, nextZ, s.items);
+      }
+
+      // If user manually drags a tucked chair, untuck it
+      let nextTuckedIn = partial.tuckedIn ?? orig.tuckedIn;
+      if (movedXZ && partial.tuckedIn === undefined && orig.tuckedIn) {
+        nextTuckedIn = false;
+      }
+
+      // Identify child items riding on/under this surface or desk (tucked chairs + tabletop props)
+      const deltaX = nextX - orig.x;
+      const deltaZ = nextZ - orig.z;
+      const deltaRotRad = degToRad(nextRot - orig.rotation);
+      const carryChildren = (movedXZ || rotated) && isSurfaceFurniture(orig);
+
       const nextItems = s.items.map((item) => {
-        if (item.id !== id) return item;
-        const rot =
-          partial.rotation !== undefined
-            ? ((partial.rotation % 360) + 360) % 360
-            : item.rotation;
-        return {
-          ...item,
-          ...partial,
-          width: Math.max(10, Math.min(1500, partial.width ?? item.width)),
-          depth: Math.max(10, Math.min(1500, partial.depth ?? item.depth)),
-          height: Math.max(5, Math.min(600, partial.height ?? item.height)),
-          elevation: Math.max(0, Math.min(400, partial.elevation ?? item.elevation)),
-          rotation: rot,
-        };
+        if (item.id === id) {
+          return {
+            ...item,
+            ...partial,
+            x: nextX,
+            z: nextZ,
+            width: Math.max(8, Math.min(1500, partial.width ?? item.width)),
+            depth: Math.max(4, Math.min(1500, partial.depth ?? item.depth)),
+            height: Math.max(1, Math.min(600, partial.height ?? item.height)),
+            elevation: Math.max(0, Math.min(400, nextElevation)),
+            rotation: nextRot,
+            tuckedIn: nextTuckedIn,
+          };
+        }
+
+        if (carryChildren && !item.locked) {
+          const isTuckedChild = item.tuckedIn && item.tuckedDeskId === orig.id;
+          const isStackedChild =
+            isStackableProp(item) &&
+            Math.abs(item.elevation - (orig.elevation + orig.height)) <= 6 &&
+            isPointOverItem(item.x, item.z, orig, 2);
+
+          if (isTuckedChild || isStackedChild) {
+            const relX = item.x - orig.x;
+            const relZ = item.z - orig.z;
+            const rotX = relX * Math.cos(deltaRotRad) - relZ * Math.sin(deltaRotRad);
+            const rotZ = relX * Math.sin(deltaRotRad) + relZ * Math.cos(deltaRotRad);
+            return {
+              ...item,
+              x: Math.round((orig.x + deltaX + rotX) * 10) / 10,
+              z: Math.round((orig.z + deltaZ + rotZ) * 10) / 10,
+              rotation: (((item.rotation + (nextRot - orig.rotation)) % 360) + 360) % 360,
+            };
+          }
+        }
+
+        return item;
       });
+
       const nextData: SpaceStateData = {
         room: s.room,
         items: nextItems,
@@ -531,6 +652,67 @@ export const usePlannerStore = create<PlannerStore>((set, get) => {
           revision: prev.revision + 1,
         }));
       }
+    },
+
+    toggleChairTuck: (chairId) => {
+      const s = get();
+      const chair = s.items.find((i) => i.id === chairId);
+      if (!chair || !isTuckableChair(chair)) return false;
+      const desk = findNearestDeskForChair(chair, s.items);
+      if (!desk) return false;
+
+      const shouldTuckIn = !chair.tuckedIn;
+      const pose = computeChairTuckPose(chair, desk, shouldTuckIn);
+      const nextItems = s.items.map((item) =>
+        item.id === chairId
+          ? {
+              ...item,
+              x: pose.x,
+              z: pose.z,
+              rotation: pose.rotation,
+              tuckedIn: shouldTuckIn,
+              tuckedDeskId: desk.id,
+            }
+          : item
+      );
+      pushAndSave({
+        room: s.room,
+        items: nextItems,
+        openings: s.openings,
+      });
+      return true;
+    },
+
+    tuckChairsAroundDesk: (deskId, tuckIn) => {
+      const s = get();
+      const desk = s.items.find((i) => i.id === deskId);
+      if (!desk || !isDeskOrTable(desk)) return 0;
+
+      let count = 0;
+      const nextItems = s.items.map((item) => {
+        if (!isTuckableChair(item) || item.locked) return item;
+        const nearest = findNearestDeskForChair(item, s.items);
+        if (!nearest || nearest.id !== deskId) return item;
+        count++;
+        const pose = computeChairTuckPose(item, desk, tuckIn);
+        return {
+          ...item,
+          x: pose.x,
+          z: pose.z,
+          rotation: pose.rotation,
+          tuckedIn: tuckIn,
+          tuckedDeskId: desk.id,
+        };
+      });
+
+      if (count > 0) {
+        pushAndSave({
+          room: s.room,
+          items: nextItems,
+          openings: s.openings,
+        });
+      }
+      return count;
     },
 
     duplicateItem: (id) => {

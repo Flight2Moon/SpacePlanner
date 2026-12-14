@@ -1,6 +1,6 @@
-# SpacePlanner — 2D/3D Floor Plan, CAD, AI Scan & Environment Simulator
+# SpacePlanner — Cozy 2D/3D Room Decor, CAD, AI Scan & Environment Simulator
 
-**SpacePlanner** is a 100% browser-based, serverless 2D/3D interior & architectural space planning web application designed for seamless deployment on **GitHub Pages**. Every computation—3D rendering, collision detection, door clearance checks, environmental simulation, AI photo scanning, P2P collaboration, STL generation, and 2D CAD drafting—runs locally in the user's browser with zero backend infrastructure.
+**SpacePlanner** is a 100% browser-based, serverless 2D/3D room decorating and architectural space planning web application inspired by the warm, tactile aesthetic of **My Dream Setup** and engineered for precision CAD/3D workflows on **GitHub Pages**. Every computation—3D diorama rendering, automatic tabletop prop stacking, chair tuck-in mechanics, door clearance checks, daylight/wind simulation, AI photo scanning, snapshot link sharing, STL generation, and 2D CAD drafting—runs locally in the browser with zero backend infrastructure.
 
 **Live Demo:** https://flight2moon.github.io/SpacePlanner/
 
@@ -13,13 +13,14 @@
 - **Custom Floor Shapes (Apartment & Architectural Layouts)**: Switch between Rectangular, L-shape, U-shape, T-shape, and Apartment Entry presets—or enter **Interactive Floor Vertex Edit Mode** to drag corners, split walls by clicking midpoint (`+`) handles, and right-click vertices to delete them.
 - Includes 6 ready-to-use room presets: Home Office, Workplace Office, Living Room, Kitchen, Bathroom, and Exhibition Hall.
 
-### 2. Precision Furniture Placement, Auto-Naming & Comprehensive Catalog (55+ Items)
-- Customize exact **Width × Depth × Height**, **X / Z position**, **floor elevation (Y)**, **rotation**, and **color** for every placed object, or create custom-dimension boxes on the fly.
-- **Optional Custom Naming + Automatic Sequential Numbering**: Enter a name before placing, or leave it blank to auto-assign non-colliding labels (`Desk 1`, `Chair 1`, `Chair 2`, etc.).
-- Covers homes, offices, kitchens, bathrooms, and commercial exhibition halls:
-  - **Desks & Tables (11 types)**: Standard, Wide, L-shape Corner, Standing Motion Desk, Gaming Desk, Conference Table, Dining Table, Round Table, Bar Table, Folding Desk, Reception Counter.
-  - **Chairs & Sofas (9 types)**: Ergonomic Office Chair, Gaming Chair, Dining Chair, Stool, Lounge Armchair, Bench, 2-Seater / 3-Seater / L-Shape Couch Sofas.
-  - **Lighting, Living, Storage, Appliances, Kitchen, Bathroom, Exhibition**: Ceiling LED Lights, Pendant Lights, Spotlights, Floor Lamps, Beds, Bookshelves, Wardrobes, Partitions, TVs, Refrigerators, Washers, Air Conditioners, Printers, Sinks, Stoves, Toilets, Bathtubs, Shower Booths, Exhibition Booths, Glass Showcases, Whiteboards, Kiosks, and Plants.
+### 2. Cozy *My Dream Setup* Props, Auto-Stacking & Chair Tuck-In (75+ Items)
+- **Cozy Pastel UI & Paint Swatches**: Customize main and RGB/accent colors using curated pastel swatches (Cream, Sakura Pink, Coral Peach, Butter Yellow, Sage Mint, Baby Blue, Lavender, Natural Oak, Walnut, Charcoal) or any custom hex color.
+- **Smooth Leading-Digit Dimension Editing**: Smart numeric inputs preserve raw keystrokes while focused so editing dimensions from the first digit never jumps the cursor or prematurely clamps values.
+- **Automatic Surface Prop Stacking**: Dragging desktop setups and props (**RGB PC Towers, Ultrawide Monitors, Laptops, Mechanical Keyboards & Deskmats, Speakers, Desk Lamps, Book Stacks, Standing Book Rows, Coffee Mugs, Mini Succulents, Retro Microwaves, Espresso Machines, Toasters**) over desks, tables, bookshelves, wall shelves, kitchen counters, or mini-fridges automatically snaps them onto the top surface—and moving/rotating a desk carries its tabletop setup and tucked-in chairs along with it!
+- **Tuck Chair Under Desk / Pull Chair Out**: One-click button (or double-click any chair near a desk in 2D) neatly slides chairs underneath desks/tables or pulls them back out to sitting position without false collision alerts.
+- Covers cozy bedrooms, dream desk setups, offices, kitchens, bathrooms, and exhibition halls:
+  - **Setup & Decor Props**: RGB PC Case, Ultrawide Monitor, Laptop, Mechanical Keyboard & Deskmat, Bookshelf Speakers, Articulated Desk Lamp, Stacked Books, Standing Book Row, Mug & Coaster, Mini Succulent, Checkered & Round Rugs, Donut Pet Bed, Wall Poster Frame, LED Neon Sign, Acoustic Guitar & Stand.
+  - **Desks, Chairs, Living, Storage, Appliances, Kitchen, Bathroom, Exhibition**: 11 Desk/Table types, 9 Chair/Sofa types, Beanbags, Arch Standing Mirrors, Wall Shelves, 5-Tier Decorated Bookshelves, Retro Mini-Fridges, Double-Door Refrigerators, Microwaves, Espresso Machines, Pastel Toasters, Ceiling/Pendant/Spot Lights, Sinks, Stoves, Toilets, Bathtubs, Shower Booths, and Exhibition Showcases.
 
 ### 3. Door Swing Simulation & Clearance Interference Detection
 - Supports **Single Swing**, **Double**, **Sliding**, **Folding Doors**, and **Windows** with configurable wall placement, hinge side, inward/outward swing, and maximum opening angle.
@@ -40,15 +41,16 @@
 - Powered by browser-local **TensorFlow.js (`COCO-SSD`)** with no API keys or server uploads.
 - Capture directly from a mobile rear camera or upload a room photo to automatically detect furniture/appliances and project them into the 2D/3D room layout.
 
-### 7. Serverless Real-Time P2P Collaboration (Invite Code, Link & QR Code)
-- Built on **WebRTC (`PeerJS`)**—start a session to generate a short invite code (`SP-XXXX`), shareable URL, and scannable **QR Code**.
-- Scan the QR code on a smartphone to run mobile AI photo scans that sync instantly to your desktop browser in real time.
+### 7. Instant Snapshot Share Links & Optional Live P2P Collaboration
+- **One-Click Snapshot Handoff Links (`#share=...`)**: Issue a compressed, self-contained share URL at any moment—no active host or simultaneous connection required. Anyone opening the link immediately sees the previous user's exact room layout and props, continues editing seamlessly, and can issue a fresh link to pass the baton forward.
+- **Optional Live P2P Session (`PeerJS` WebRTC)**: Connect a smartphone via QR code / invite code (`SP-XXXX`) for live mobile camera AI scan handoff, with automatic host failover.
 
-### 8. 3D STL, High-Res Image & 2D CAD Exports
-- **3D Model (`.stl`)**: Binary millimeter-scale STL export ready for 3D viewers, Blender, or 3D printing (with optional cutaway walls).
-- **Rendered Images (`.png`)**: Instant capture of both the 3D viewport and the 2D floor plan.
+### 8. Timestamped 3D STL, High-Res Image & 2D CAD Exports
+- **Automatic Timestamped Filenames**: Every exported `.json`, `.stl`, `.png`, `.dxf`, and `.svg` automatically appends `_YYYYMMDD_HHmmss` to the end of the filename so versions never overwrite each other.
+- **3D Model (`.stl`)**: Binary millimeter-scale STL export ready for 3D viewers, Blender, or 3D printing (with optional diorama cutaway walls).
+- **Rendered Images (`.png`)**: Instant capture of both the 3D diorama viewport and the 2D floor plan.
 - **2D CAD Drawings (`.dxf` & `.svg`)**: AutoCAD/LibreCAD-compatible `.dxf` with separated layers (`WALLS`, `DOORS`, `DOOR_SWING`, `WINDOWS`, `FURNITURE`, `DIMENSIONS`, `TEXT`, `LEFTOVER_LIST`) and print-ready vector `.svg`—including an optional toggle to print the **Leftover Items & Disposition Plan Table** below the drawing.
-- **Project Backup (`.json`)**: Full state export and import.
+- **Project Backup (`.json`)**: Timestamped full state export and import.
 
 ---
 

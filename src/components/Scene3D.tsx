@@ -96,7 +96,7 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     if (!el) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0b1120');
+    scene.background = new THREE.Color('#f2ebe1');
 
     const camera = new THREE.PerspectiveCamera(45, el.clientWidth / Math.max(1, el.clientHeight), 0.1, 100);
     const cx = room.width / 200;
@@ -123,12 +123,12 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     controls.target.set(cx, 0.7, cz);
     controls.update();
 
-    // Lighting
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85);
+    // Warm Cozy My Dream Setup Lighting
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8c8b8, 0.95);
     scene.add(hemi);
     hemiLightRef.current = hemi;
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.05);
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 1.12);
     dirLight.position.set(cx + 5, 9, cz + 4);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
@@ -142,12 +142,12 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
     scene.add(dirLight);
     sunLightRef.current = dirLight;
 
-    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+    const fillLight = new THREE.DirectionalLight(0xffd6e0, 0.32);
     fillLight.position.set(-5, 4, -5);
     scene.add(fillLight);
 
-    // Subtle ground grid outside room
-    const grid = new THREE.GridHelper(30, 30, 0x1e293b, 0x1e293b);
+    // Subtle warm pastel ground grid outside room
+    const grid = new THREE.GridHelper(30, 30, 0xdcd2c4, 0xe5ddd0);
     grid.position.set(cx, -0.085, cz);
     scene.add(grid);
 
@@ -336,16 +336,16 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
         envGroup.add(mesh);
       }
     } else if (environment.lightingEnabled && environment.nightMode) {
-      // Night mode for dramatic interior lighting inspection
-      sunLight.intensity = 0.12;
-      hemi.intensity = 0.18;
-      scene.background = new THREE.Color('#020617');
+      // Cozy twilight night mode for dramatic interior & neon lighting
+      sunLight.intensity = 0.14;
+      hemi.intensity = 0.22;
+      scene.background = new THREE.Color('#211d30');
     } else {
       sunLight.position.set(cx + 5, 9, cz + 4);
-      sunLight.color.set('#ffffff');
-      sunLight.intensity = 1.05;
-      hemi.intensity = 0.85;
-      scene.background = new THREE.Color('#0b1120');
+      sunLight.color.set('#fff5e4');
+      sunLight.intensity = 1.12;
+      hemi.intensity = 0.95;
+      scene.background = new THREE.Color('#f2ebe1');
     }
 
     // 2. Interior Light Fixtures (real Three.js PointLights + translucent light cones)
@@ -437,60 +437,62 @@ export const Scene3D = forwardRef<Scene3DHandle>((_, ref) => {
   }, [room, items, openings, environment]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-slate-950">
+    <div className="relative h-full w-full overflow-hidden bg-[#f2ebe1]">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Top-left badge */}
-      <div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-slate-700/70 bg-slate-900/85 px-2.5 py-1.5 text-xs text-slate-200 backdrop-blur">
-        <span className="font-semibold text-emerald-400">3D 프리뷰</span>
-        <span className="mx-1.5 text-slate-600">|</span>
-        <span className="text-slate-400">좌클릭: 회전 · 우클릭: 이동 · 휠: 줌</span>
+      {/* Top-left cozy badge */}
+      <div className="pointer-events-none absolute left-3 top-3 rounded-2xl border border-[#e6dccf] bg-[#fffdf9]/92 px-3 py-1.5 text-xs text-[#3d352e] shadow-xs backdrop-blur">
+        <span className="font-extrabold text-[#38a169]">3D 마이 룸</span>
+        <span className="mx-1.5 text-[#d8cbbd]">|</span>
+        <span className="font-medium text-[#7a6d60]">좌클릭: 회전 · 우클릭: 이동 · 휠: 줌</span>
       </div>
 
       {/* Bottom-right camera presets & wall cutaway */}
-      <div className="absolute bottom-3 right-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/70 bg-slate-900/90 p-1.5 text-xs shadow-lg backdrop-blur">
+      <div className="absolute bottom-3 right-3 flex flex-wrap items-center gap-1 rounded-2xl border border-[#e6dccf] bg-[#fffdf9]/95 p-1.5 text-xs font-semibold shadow-md backdrop-blur">
         <button
           onClick={() => setCameraPreset('iso')}
-          className="rounded-lg px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white"
-          title="등각 투시도"
+          className="rounded-xl px-2.5 py-1 text-[#5c5046] hover:bg-[#faf6f0] hover:text-[#e05780]"
+          title="아늑한 디오라마 뷰"
         >
-          <span className="flex items-center gap-1"><Box className="h-3.5 w-3.5" />투시</span>
+          <span className="flex items-center gap-1"><Box className="h-3.5 w-3.5" />디오라마</span>
         </button>
         <button
           onClick={() => setCameraPreset('top')}
-          className="rounded-lg px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl px-2.5 py-1 text-[#5c5046] hover:bg-[#faf6f0] hover:text-[#e05780]"
           title="탑뷰"
         >
           탑뷰
         </button>
         <button
           onClick={() => setCameraPreset('inside')}
-          className="rounded-lg px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white"
-          title="실내 1인칭 시점"
+          className="rounded-xl px-2.5 py-1 text-[#5c5046] hover:bg-[#faf6f0] hover:text-[#e05780]"
+          title="방 안 시점"
         >
-          <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" />실내</span>
+          <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" />방 안</span>
         </button>
-        <div className="mx-0.5 h-4 w-px bg-slate-700" />
+        <div className="mx-0.5 h-4 w-px bg-[#e6dccf]" />
         <button
           onClick={toggleWallCutaway}
-          className={`rounded-lg px-2 py-1 ${
-            wallCutaway ? 'bg-blue-600/30 text-blue-300' : 'text-slate-300 hover:bg-slate-800'
+          className={`rounded-xl px-2.5 py-1 transition ${
+            wallCutaway
+              ? 'bg-[#ffe5ec] text-[#e05780]'
+              : 'text-[#5c5046] hover:bg-[#faf6f0]'
           }`}
-          title="앞쪽 벽면 낮추기 (내부 보기)"
+          title="앞쪽 벽 낮추기 (디오라마 모드)"
         >
-          <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" />벽 투시</span>
+          <span className="flex items-center gap-1"><Layers className="h-3.5 w-3.5" />벽 낮추기</span>
         </button>
         <button
           onClick={() => toggleAllDoors(true)}
           title="모든 문 열기"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#5c5046] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <DoorOpen className="h-3.5 w-3.5" />
         </button>
         <button
           onClick={() => toggleAllDoors(false)}
           title="모든 문 닫기"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#5c5046] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <DoorClosed className="h-3.5 w-3.5" />
         </button>

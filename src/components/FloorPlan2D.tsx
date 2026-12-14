@@ -4,10 +4,13 @@ import { PlacedItem, RoomConfig, WallOpening } from '../types/space';
 import {
   degToRad,
   detectCollisions,
+  findNearestDeskForChair,
   formatArea,
   formatLength,
   getDoorLeaves,
   getRoomPolygon,
+  isRugItem,
+  isTuckableChair,
 } from '../utils/geometry';
 import {
   computeSunSimulation,
@@ -15,7 +18,16 @@ import {
   getCompassLabel,
   isLightFixture,
 } from '../utils/environmentSim';
-import { Maximize2, ZoomIn, ZoomOut, DoorOpen, DoorClosed, AlertTriangle } from 'lucide-react';
+import {
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+  DoorOpen,
+  DoorClosed,
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+} from 'lucide-react';
 
 export interface FloorPlan2DHandle {
   capturePNG: () => string | null;
@@ -56,6 +68,7 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const updateOpening = usePlannerStore((s) => s.updateOpening);
   const toggleDoorOpen = usePlannerStore((s) => s.toggleDoorOpen);
   const toggleAllDoors = usePlannerStore((s) => s.toggleAllDoors);
+  const toggleChairTuck = usePlannerStore((s) => s.toggleChairTuck);
   const commitSnapshot = usePlannerStore((s) => s.commitSnapshot);
 
   const [size, setSize] = useState({ width: 800, height: 600 });
@@ -163,9 +176,20 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     return distPx <= 14 ? item : null;
   };
 
+  // Layer-sorted items: rugs at very bottom -> tucked chairs -> floor furniture -> elevated tabletop props on top!
+  const sortedItems = useMemo(() => {
+    const rank = (it: PlacedItem) => {
+      if (isRugItem(it)) return -100;
+      if (it.tuckedIn) return -10;
+      return it.elevation;
+    };
+    return [...items].sort((a, b) => rank(a) - rank(b));
+  }, [items]);
+
   const hitTestItem = (wx: number, wz: number): PlacedItem | null => {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const item = items[i];
+    // Hit-test from top-most layer (elevated props on desks) down to rugs last!
+    for (let i = sortedItems.length - 1; i >= 0; i--) {
+      const item = sortedItems[i];
       const dx = wx - item.x;
       const dz = wz - item.z;
       const rad = -degToRad(item.rotation);
@@ -366,6 +390,10 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
     const { x: wx, z: wz } = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const hitChair = hitTestItem(wx, wz);
+    if (hitChair && isTuckableChair(hitChair)) {
+      if (toggleChairTuck(hitChair.id)) return;
+    }
     const opening = hitTestOpening(wx, wz);
     if (opening && opening.type !== 'window') {
       toggleDoorOpen(opening.id);
@@ -394,8 +422,8 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     ctx.save();
     ctx.scale(dpr, dpr);
 
-    // Background
-    ctx.fillStyle = '#0f172a';
+    // Cozy warm latte canvas background
+    ctx.fillStyle = '#efe8dd';
     ctx.fillRect(0, 0, size.width, size.height);
 
     // Subtle workspace dot/grid
@@ -415,16 +443,21 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
       ctx.closePath();
     };
 
-    // Outer wall thickness silhouette
+    // Soft outer drop shadow under the room diorama
+    ctx.save();
+    ctx.shadowColor = 'rgba(92, 74, 56, 0.16)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
     traceRoomPath();
-    ctx.lineJoin = 'miter';
-    ctx.strokeStyle = '#334155';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#7c6a5a';
     ctx.lineWidth = wallTpx * 2;
     ctx.stroke();
+    ctx.restore();
 
     // Floor fill
     traceRoomPath();
-    ctx.fillStyle = room.floorColor || '#d6c3a5';
+    ctx.fillStyle = room.floorColor || '#eadbc8';
     ctx.fill();
 
     // Night mode tint when testing interior lighting
@@ -487,7 +520,7 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
 
     // Inner wall crisp border
     traceRoomPath();
-    ctx.strokeStyle = editingFloorShape ? '#8b5cf6' : '#0f172a';
+    ctx.strokeStyle = editingFloorShape ? '#8b5cf6' : '#5c4d40';
     ctx.lineWidth = editingFloorShape ? 2.5 : 2;
     ctx.stroke();
 
@@ -509,8 +542,8 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
       );
     }
 
-    // Draw furniture items
-    for (const item of items) {
+    // Draw furniture & decor items sorted from floor rugs -> furniture -> tabletop props!
+    for (const item of sortedItems) {
       const isSelected = selection?.kind === 'item' && selection.id === item.id;
       const hasCollision =
         collisions.itemCollisions.has(item.id) ||
@@ -627,6 +660,7 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     camera,
     room,
     items,
+    sortedItems,
     openings,
     selection,
     hoveredId,
@@ -647,8 +681,14 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
     collisions.outOfBoundsItems.size;
   const area = formatArea(room.width, room.depth, room.polygon);
 
+  const selectedChair =
+    selection?.kind === 'item'
+      ? items.find((i) => i.id === selection.id && isTuckableChair(i))
+      : undefined;
+  const pairedDesk = selectedChair ? findNearestDeskForChair(selectedChair, items) : null;
+
   return (
-    <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-slate-950">
+    <div ref={containerRef} className="relative h-full w-full select-none overflow-hidden bg-[#efe8dd]">
       <canvas
         ref={canvasRef}
         style={{ width: size.width, height: size.height }}
@@ -664,72 +704,91 @@ export const FloorPlan2D = forwardRef<FloorPlan2DHandle>((_, ref) => {
         onWheel={handleWheel}
       />
 
-      {/* Top-left room badge */}
+      {/* Top-left cozy room badge + quick chair tuck pill */}
       <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
-        <div className="rounded-lg border border-slate-700/70 bg-slate-900/85 px-2.5 py-1.5 text-xs text-slate-200 backdrop-blur">
-          <span className="font-semibold text-blue-400">2D 평면도</span>
-          <span className="mx-1.5 text-slate-600">|</span>
-          <span>
+        <div className="rounded-2xl border border-[#e6dccf] bg-[#fffdf9]/92 px-3 py-1.5 text-xs text-[#3d352e] shadow-xs backdrop-blur">
+          <span className="font-extrabold text-[#e05780]">2D 플랜</span>
+          <span className="mx-1.5 text-[#d8cbbd]">|</span>
+          <span className="font-semibold">
             {formatLength(room.width, unit)} × {formatLength(room.depth, unit)}
           </span>
-          <span className="ml-1.5 text-slate-400">
+          <span className="ml-1.5 text-[#8c7d6e]">
             ({area.sqm}㎡ · {area.pyeong}평)
           </span>
         </div>
 
+        {selectedChair && pairedDesk && (
+          <button
+            onClick={() => toggleChairTuck(selectedChair.id)}
+            className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-[#90cdf4] bg-[#f0f8ff]/95 px-3 py-1.5 text-xs font-bold text-[#2b6cb0] shadow-xs transition hover:bg-[#e1f0ff]"
+          >
+            {selectedChair.tuckedIn ? (
+              <>
+                <ArrowUpFromLine className="h-3.5 w-3.5" />
+                <span>🪑 의자 밖으로 빼기</span>
+              </>
+            ) : (
+              <>
+                <ArrowDownToLine className="h-3.5 w-3.5" />
+                <span>🪑 책상 속으로 넣기</span>
+              </>
+            )}
+          </button>
+        )}
+
         {warningCount > 0 && (
-          <div className="flex items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-950/85 px-2.5 py-1.5 text-xs font-medium text-rose-200 backdrop-blur">
-            <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+          <div className="flex items-center gap-1.5 rounded-2xl border border-[#f8a5b8] bg-[#fff0f3]/95 px-3 py-1.5 text-xs font-bold text-[#c93b63] shadow-xs backdrop-blur">
+            <AlertTriangle className="h-3.5 w-3.5 text-[#e05780]" />
             {collisions.blockedDoors.size > 0
-              ? '문 열림 반경에 가구가 걸려 있습니다!'
-              : '가구 겹침 또는 벽면 이탈 경고'}
+              ? '문 열림 반경에 가구가 걸려 있어요!'
+              : '가구 겹침 또는 방 경계 확인'}
           </div>
         )}
       </div>
 
       {/* Bottom-right floating controls */}
-      <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-xl border border-slate-700/70 bg-slate-900/90 p-1.5 shadow-lg backdrop-blur">
+      <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-2xl border border-[#e6dccf] bg-[#fffdf9]/95 p-1.5 shadow-md backdrop-blur">
         <button
           onClick={() => toggleAllDoors(true)}
           title="모든 문 열기"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <DoorOpen className="h-4 w-4" />
         </button>
         <button
           onClick={() => toggleAllDoors(false)}
           title="모든 문 닫기"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <DoorClosed className="h-4 w-4" />
         </button>
-        <div className="mx-0.5 h-4 w-px bg-slate-700" />
+        <div className="mx-0.5 h-4 w-px bg-[#e6dccf]" />
         <button
           onClick={() => setCamera((c) => ({ ...c, zoom: Math.min(5, c.zoom * 1.2) }))}
           title="확대"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <ZoomIn className="h-4 w-4" />
         </button>
         <button
           onClick={() => setCamera((c) => ({ ...c, zoom: Math.max(0.2, c.zoom * 0.82) }))}
           title="축소"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <ZoomOut className="h-4 w-4" />
         </button>
         <button
           onClick={() => fitToView()}
           title="화면 맞춤"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="rounded-xl p-1.5 text-[#6e6053] hover:bg-[#faf6f0] hover:text-[#e05780]"
         >
           <Maximize2 className="h-4 w-4" />
         </button>
       </div>
 
       {/* Hint bar */}
-      <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-lg bg-slate-900/75 px-2.5 py-1 text-[11px] text-slate-400 md:block">
-        드래그: 이동 · 상단 파란 핸들: 회전 · 문 더블클릭: 열기/닫기 · 휠: 확대/축소
+      <div className="pointer-events-none absolute bottom-3 left-3 hidden rounded-2xl border border-[#e6dccf]/80 bg-[#fffdf9]/85 px-3 py-1 text-[11px] font-medium text-[#7a6d60] shadow-2xs md:block">
+        드래그: 이동 · 소품은 책상 위에 자동 배치 · 의자 더블클릭: 책상 속 넣기/빼기 · 문 더블클릭: 열기/닫기
       </div>
     </div>
   );
@@ -876,26 +935,40 @@ function drawItem2D(
   ctx.translate(center.x, center.y);
   ctx.rotate(degToRad(item.rotation));
 
-  // Shadow
-  ctx.shadowColor = 'rgba(0,0,0,0.22)';
-  ctx.shadowBlur = isSelected ? 10 : 4;
-  ctx.shadowOffsetY = 2;
+  const isRug = isRugItem(item);
+  // Shadow (rugs have no drop shadow; elevated props have crisp tabletop shadow)
+  ctx.shadowColor = isRug ? 'transparent' : 'rgba(61, 53, 46, 0.18)';
+  ctx.shadowBlur = isSelected ? 10 : item.elevation > 10 ? 3 : 5;
+  ctx.shadowOffsetY = isRug ? 0 : 2;
 
-  ctx.fillStyle = item.color || '#94a3b8';
+  if (item.tuckedIn) {
+    ctx.globalAlpha = 0.82;
+    ctx.setLineDash([4, 3]);
+  }
+
+  ctx.fillStyle = item.color || '#f3d5b5';
   ctx.strokeStyle = hasCollision
     ? '#f43f5e'
     : isSelected
-    ? '#2563eb'
+    ? '#ff5c8a'
     : isHovered
-    ? '#0ea5e9'
-    : '#1e293b';
+    ? '#ff8fab'
+    : isRug
+    ? 'rgba(124, 106, 90, 0.35)'
+    : '#5c4d40';
   ctx.lineWidth = hasCollision || isSelected ? 2.5 : 1.25;
 
-  // Archetype-specific architectural 2D shapes
+  // Archetype-specific architectural & cozy 2D shapes
   if (
     item.archetype === 'desk-round' ||
     item.archetype === 'chair-stool' ||
     item.archetype === 'plant' ||
+    item.archetype === 'mini-plant' ||
+    item.archetype === 'mug-cup' ||
+    item.archetype === 'rug-round' ||
+    item.archetype === 'beanbag' ||
+    item.archetype === 'cat-bed' ||
+    item.archetype === 'desk-lamp' ||
     item.archetype === 'floor-lamp' ||
     item.archetype === 'ceiling-light' ||
     item.archetype === 'pendant-light' ||
@@ -906,6 +979,13 @@ function drawItem2D(
     ctx.ellipse(0, 0, wPx / 2, dPx / 2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (item.archetype === 'rug-round' && item.accentColor) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, wPx * 0.38, dPx * 0.38, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = item.accentColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   } else if (item.archetype === 'desk-lshape' || item.archetype === 'sofa-lshape') {
     const armW = wPx * 0.42;
     const armD = dPx * 0.45;
@@ -921,20 +1001,39 @@ function drawItem2D(
     ctx.stroke();
   } else {
     ctx.beginPath();
-    ctx.roundRect(-wPx / 2, -dPx / 2, wPx, dPx, Math.min(4, wPx * 0.08));
+    ctx.roundRect(-wPx / 2, -dPx / 2, wPx, dPx, Math.min(6, wPx * 0.12));
     ctx.fill();
     ctx.stroke();
   }
 
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
   ctx.shadowBlur = 0;
 
-  // Front-facing indicator bar (top = back, bottom = front, or backrest for chairs/sofas)
-  if (item.archetype.startsWith('chair-') || item.archetype.startsWith('sofa-')) {
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+  // Cute 2D top-down prop details
+  if (item.archetype === 'rug-rect' && item.accentColor) {
+    ctx.strokeStyle = item.accentColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-wPx * 0.41, -dPx * 0.38, wPx * 0.82, dPx * 0.76);
+  } else if (item.archetype === 'keyboard-pad') {
+    ctx.fillStyle = item.accentColor || '#fffdf9';
+    ctx.fillRect(-wPx * 0.38, -dPx * 0.22, wPx * 0.52, dPx * 0.46);
+    ctx.beginPath();
+    ctx.arc(wPx * 0.28, 0, Math.min(wPx, dPx) * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (item.archetype === 'book-row') {
+    const cols = ['#ffadad', '#ffd6a5', '#caffbf', '#9bf6ff', '#bdb2ff'];
+    const bw = (wPx * 0.82) / cols.length;
+    cols.forEach((c, idx) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(-wPx * 0.41 + idx * bw, -dPx * 0.36, bw * 0.86, dPx * 0.72);
+    });
+  } else if (item.archetype.startsWith('chair-') || item.archetype.startsWith('sofa-')) {
+    ctx.fillStyle = 'rgba(61, 53, 46, 0.25)';
     ctx.fillRect(-wPx / 2 + 2, -dPx / 2 + 2, wPx - 4, Math.max(4, dPx * 0.2));
   } else if (item.archetype === 'bed') {
     // Pillows at head of bed
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     const pw = wPx * 0.36;
     const pd = dPx * 0.16;
     ctx.fillRect(-wPx * 0.42, -dPx * 0.42, pw, pd);
@@ -956,13 +1055,13 @@ function drawItem2D(
     ctx.beginPath();
     ctx.moveTo(0, -dPx / 2);
     ctx.lineTo(0, handleY);
-    ctx.strokeStyle = '#3b82f6';
+    ctx.strokeStyle = '#ff5c8a';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(0, handleY, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = '#ff5c8a';
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
@@ -1006,10 +1105,10 @@ function drawRoomDimensions(
   unit: 'cm' | 'm' | 'mm'
 ) {
   ctx.save();
-  ctx.strokeStyle = '#64748b';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.lineWidth = 1;
-  ctx.font = '600 12px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.strokeStyle = '#9c8c7c';
+  ctx.fillStyle = '#5c4d40';
+  ctx.lineWidth = 1.25;
+  ctx.font = '700 12px -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 

@@ -328,6 +328,22 @@ export function detectCollisions(
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i];
       const b = items[j];
+      // Rugs lie flat under furniture without colliding
+      if (isRugItem(a) || isRugItem(b)) continue;
+      // Chairs sliding under desks/tables are natural legroom overlap, not collisions!
+      if (
+        (isTuckableChair(a) && isDeskOrTable(b)) ||
+        (isTuckableChair(b) && isDeskOrTable(a))
+      ) {
+        continue;
+      }
+      // Small props/books placed inside bookshelf shelves should not collide with the bookshelf
+      if (
+        (a.archetype === 'bookshelf' && isStackableProp(b)) ||
+        (b.archetype === 'bookshelf' && isStackableProp(a))
+      ) {
+        continue;
+      }
       if (!verticalRangesOverlap(a, b)) continue;
       if (polygonsIntersect(cornersMap.get(a.id)!, cornersMap.get(b.id)!)) {
         itemCollisions.add(a.id);
@@ -345,7 +361,8 @@ export function detectCollisions(
     for (const leaf of leaves) {
       const sectorPoly = getDoorSwingSectorPolygon(leaf);
       for (const item of items) {
-        // Items mounted above the door height don't block the door
+        // Flat floor rugs and high ceiling/wall items don't block doors
+        if (isRugItem(item)) continue;
         if (item.elevation >= opening.height - 2) continue;
         if (polygonsIntersect(sectorPoly, cornersMap.get(item.id)!)) {
           doorBlockedItems.add(item.id);
@@ -366,4 +383,242 @@ export function clampOpeningOffset(opening: WallOpening, room: RoomConfig): numb
   const wallLen = getWallLength(opening.wall, room);
   const halfW = opening.width / 2;
   return Math.max(halfW + 5, Math.min(wallLen - halfW - 5, opening.offset));
+}
+
+// ======================== COZY DECOR, STACKING & CHAIR TUCK HELPERS ========================
+
+export function isRugItem(item: Pick<PlacedItem, 'archetype'>): boolean {
+  return item.archetype === 'rug-rect' || item.archetype === 'rug-round';
+}
+
+export function isDeskOrTable(item: Pick<PlacedItem, 'archetype'>): boolean {
+  return item.archetype.startsWith('desk-') || item.archetype === 'kitchen-island';
+}
+
+export function isTuckableChair(item: Pick<PlacedItem, 'archetype'>): boolean {
+  return (
+    item.archetype === 'chair-office' ||
+    item.archetype === 'chair-gaming' ||
+    item.archetype === 'chair-dining' ||
+    item.archetype === 'chair-stool' ||
+    item.archetype === 'chair-bench'
+  );
+}
+
+export function isStackableProp(item: Pick<PlacedItem, 'archetype'>): boolean {
+  return (
+    item.archetype === 'monitor-pc' ||
+    item.archetype === 'pc-tower' ||
+    item.archetype === 'laptop' ||
+    item.archetype === 'keyboard-pad' ||
+    item.archetype === 'speakers' ||
+    item.archetype === 'desk-lamp' ||
+    item.archetype === 'book-stack' ||
+    item.archetype === 'book-row' ||
+    item.archetype === 'mug-cup' ||
+    item.archetype === 'mini-plant' ||
+    item.archetype === 'microwave' ||
+    item.archetype === 'coffee-machine' ||
+    item.archetype === 'toaster'
+  );
+}
+
+export function isSurfaceFurniture(item: Pick<PlacedItem, 'archetype'>): boolean {
+  return (
+    isDeskOrTable(item) ||
+    item.archetype === 'tv-stand' ||
+    item.archetype === 'drawer' ||
+    item.archetype === 'bookshelf' ||
+    item.archetype === 'wall-shelf' ||
+    item.archetype === 'kitchen-cabinet' ||
+    item.archetype === 'kitchen-sink' ||
+    item.archetype === 'kitchen-stove' ||
+    item.archetype === 'mini-fridge' ||
+    item.archetype === 'fridge' ||
+    item.archetype === 'washer'
+  );
+}
+
+/** Check if point (wx, wz) lies inside an oriented item's 2D footprint (with margin). */
+export function isPointOverItem(wx: number, wz: number, target: PlacedItem, marginCm = 4): boolean {
+  const dx = wx - target.x;
+  const dz = wz - target.z;
+  const rad = -degToRad(target.rotation);
+  const lx = dx * Math.cos(rad) - dz * Math.sin(rad);
+  const lz = dx * Math.sin(rad) + dz * Math.cos(rad);
+  return (
+    Math.abs(lx) <= target.width / 2 + marginCm &&
+    Math.abs(lz) <= target.depth / 2 + marginCm
+  );
+}
+
+/**
+ * Automatically determines the elevation (Y in cm) for a stackable prop
+ * when positioned at (x, z) over any desk, table, shelf, counter, bookshelf, or mini-fridge.
+ */
+export function computeAutoSurfaceElevation(
+  prop: PlacedItem,
+  x: number,
+  z: number,
+  allItems: PlacedItem[]
+): number {
+  let bestElevation = 0;
+  let foundSurface = false;
+
+  for (const candidate of allItems) {
+    if (candidate.id === prop.id) continue;
+    if (!isSurfaceFurniture(candidate)) continue;
+    if (!isPointOverItem(x, z, candidate, 2)) continue;
+
+    if (candidate.archetype === 'bookshelf') {
+      // Bookshelves have 5 internal shelves (at 0.2, 0.4, 0.6, 0.8 of height)
+      const shelfLevels = [0.21, 0.41, 0.61, 0.81].map((r) =>
+        Math.round(candidate.elevation + candidate.height * r)
+      );
+      // Keep user's current shelf if already close to one, otherwise pick cozy middle shelf (0.61)
+      const closest = shelfLevels.find((lvl) => Math.abs(prop.elevation - lvl) <= 12);
+      const targetY = closest ?? shelfLevels[2];
+      if (!foundSurface || targetY > bestElevation) {
+        bestElevation = targetY;
+        foundSurface = true;
+      }
+    } else {
+      const topY = Math.round(candidate.elevation + candidate.height);
+      if (!foundSurface || topY > bestElevation) {
+        bestElevation = topY;
+        foundSurface = true;
+      }
+    }
+  }
+
+  return foundSurface ? bestElevation : 0;
+}
+
+/** Finds the closest desk or table that a chair can tuck into (within 130cm of desk edge). */
+export function findNearestDeskForChair(
+  chair: PlacedItem,
+  allItems: PlacedItem[]
+): PlacedItem | null {
+  if (!isTuckableChair(chair)) return null;
+
+  // Prefer the desk it is already paired with if still nearby
+  if (chair.tuckedDeskId) {
+    const paired = allItems.find((i) => i.id === chair.tuckedDeskId && isDeskOrTable(i));
+    if (paired) {
+      const dist = Math.hypot(chair.x - paired.x, chair.z - paired.z);
+      if (dist <= Math.max(paired.width, paired.depth) + 140) {
+        return paired;
+      }
+    }
+  }
+
+  let best: PlacedItem | null = null;
+  let bestEdgeDist = Infinity;
+
+  for (const item of allItems) {
+    if (item.id === chair.id || !isDeskOrTable(item)) continue;
+    const dx = chair.x - item.x;
+    const dz = chair.z - item.z;
+    const rad = -degToRad(item.rotation);
+    const lx = dx * Math.cos(rad) - dz * Math.sin(rad);
+    const lz = dx * Math.sin(rad) + dz * Math.cos(rad);
+
+    const overX = Math.max(0, Math.abs(lx) - item.width / 2);
+    const overZ = Math.max(0, Math.abs(lz) - item.depth / 2);
+    const edgeDist = Math.hypot(overX, overZ);
+
+    if (edgeDist <= 120 && edgeDist < bestEdgeDist) {
+      bestEdgeDist = edgeDist;
+      best = item;
+    }
+  }
+
+  return best;
+}
+
+/**
+ * Computes the exact (x, z, rotation) for tucking a chair neatly under a desk
+ * or pulling it back out to sitting position in front of the desk.
+ */
+export function computeChairTuckPose(
+  chair: PlacedItem,
+  desk: PlacedItem,
+  tuckIn: boolean
+): { x: number; z: number; rotation: number } {
+  const dx = chair.x - desk.x;
+  const dz = chair.z - desk.z;
+  const deskRad = degToRad(desk.rotation);
+  const invRad = -deskRad;
+
+  // Chair center in desk-local coordinates
+  const lx = dx * Math.cos(invRad) - dz * Math.sin(invRad);
+  const lz = dx * Math.sin(invRad) + dz * Math.cos(invRad);
+
+  const hw = desk.width / 2;
+  const hd = desk.depth / 2;
+
+  // Determine which of the 4 desk edges the chair belongs to
+  // For standard rectangular desks, prioritize front (+Z) and back (-Z) edges unless clearly at left/right end
+  const normX = Math.abs(lx) / Math.max(1, hw);
+  const normZ = Math.abs(lz) / Math.max(1, hd);
+
+  let targetLx = lx;
+  let targetLz = lz;
+  let localRot = 180; // default: on +Z side facing -Z (toward desk)
+
+  const tuckDistZ = Math.max(0, hd - chair.depth * 0.36);
+  const pullDistZ = hd + chair.depth * 0.5 + 10;
+  const tuckDistX = Math.max(0, hw - chair.depth * 0.36);
+  const pullDistX = hw + chair.depth * 0.5 + 10;
+
+  if (desk.archetype === 'desk-round') {
+    // Radial tuck/pull around round table!
+    const angle = Math.atan2(lz, lx);
+    const r = desk.width / 2;
+    const dist = tuckIn ? Math.max(8, r - chair.depth * 0.32) : r + chair.depth * 0.5 + 10;
+    targetLx = Math.cos(angle) * dist;
+    targetLz = Math.sin(angle) * dist;
+    // Face center of round table: knees (+Z local at 0°) should point along (-cos(angle), -sin(angle))
+    const worldAngleToCenter = Math.atan2(- (chair.z - desk.z), - (chair.x - desk.x));
+    const rotDeg = ((worldAngleToCenter * 180) / Math.PI - 90 + 360) % 360;
+    return {
+      x: Math.round(desk.x + targetLx * Math.cos(deskRad) - targetLz * Math.sin(deskRad)),
+      z: Math.round(desk.z + targetLx * Math.sin(deskRad) + targetLz * Math.cos(deskRad)),
+      rotation: Math.round(rotDeg),
+    };
+  }
+
+  if (normX > normZ * 1.25 && (desk.archetype === 'desk-meeting' || desk.width <= 150)) {
+    // East (+X) or West (-X) side of table
+    const maxSlideZ = Math.max(0, hd - chair.width * 0.4);
+    targetLz = Math.max(-maxSlideZ, Math.min(maxSlideZ, lz));
+    if (lx >= 0) {
+      targetLx = tuckIn ? tuckDistX : pullDistX;
+      localRot = 90; // knees face -X
+    } else {
+      targetLx = -(tuckIn ? tuckDistX : pullDistX);
+      localRot = 270; // knees face +X
+    }
+  } else {
+    // South/Front (+Z) or North/Back (-Z) side of desk
+    const maxSlideX = Math.max(0, hw - chair.width * 0.42);
+    targetLx = Math.max(-maxSlideX, Math.min(maxSlideX, lx));
+    if (lz >= 0) {
+      targetLz = tuckIn ? tuckDistZ : pullDistZ;
+      localRot = 180; // knees face -Z
+    } else {
+      targetLz = -(tuckIn ? tuckDistZ : pullDistZ);
+      localRot = 0; // knees face +Z
+    }
+  }
+
+  const worldX = desk.x + targetLx * Math.cos(deskRad) - targetLz * Math.sin(deskRad);
+  const worldZ = desk.z + targetLx * Math.sin(deskRad) + targetLz * Math.cos(deskRad);
+  const worldRot = ((desk.rotation + localRot) % 360 + 360) % 360;
+
+  return {
+    x: Math.round(worldX),
+    z: Math.round(worldZ),
+    rotation: Math.round(worldRot),
+  };
 }

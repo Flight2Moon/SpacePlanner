@@ -13,6 +13,7 @@ import { EnvironmentPanel } from './components/EnvironmentPanel';
 import { usePlannerStore } from './store/usePlannerStore';
 import { Collaborator } from './types/space';
 import { CollabManager, detectDeviceType } from './utils/collab';
+import { extractSharedStateFromUrl } from './utils/shareLink';
 import { Camera } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -53,7 +54,7 @@ export const App: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg((cur) => (cur === msg ? null : cur)), 4000);
+    setTimeout(() => setToastMsg((cur) => (cur === msg ? null : cur)), 4200);
   };
 
   const floor2DRef = useRef<FloorPlan2DHandle>(null);
@@ -66,6 +67,23 @@ export const App: React.FC = () => {
       setViewMode('2d');
     }
   }, [isMobile, setViewMode]);
+
+  // Load self-contained Snapshot Share Link (#share=...) on initial load or hash paste!
+  useEffect(() => {
+    const loadFromHash = async () => {
+      const shared = await extractSharedStateFromUrl();
+      if (shared) {
+        applyRemoteState(shared.state);
+        // Clean URL hash so subsequent local edits aren't overwritten on refresh
+        const cleanUrl = window.location.pathname + window.location.search;
+        window.history.replaceState(null, '', cleanUrl);
+        showToast('✨ 공유 링크의 작업물을 불러왔어요! 여기서 바로 이어서 꾸며보세요.');
+      }
+    };
+    void loadFromHash();
+    window.addEventListener('hashchange', loadFromHash);
+    return () => window.removeEventListener('hashchange', loadFromHash);
+  }, [applyRemoteState]);
 
   // Initialize P2P CollabManager & auto-join if ?room= is in URL
   useEffect(() => {
@@ -98,7 +116,6 @@ export const App: React.FC = () => {
       setIsHost(false);
     }
 
-    // Flush latest workspace to localStorage + broadcast final state before closing browser/tab
     const handleBeforeUnload = () => {
       flushToStorage();
       manager.prepareExit();
@@ -180,7 +197,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#f7f2ea] text-[#3d352e]">
       <TopBar
         onOpenScan={() => setScanOpen(true)}
         onOpenCollab={() => setCollabOpen(true)}
@@ -198,11 +215,11 @@ export const App: React.FC = () => {
 
       {/* Mobile quick banner when joined via QR/link */}
       {isMobile && collabStatus === 'connected' && (
-        <div className="flex items-center justify-between border-b border-emerald-500/30 bg-emerald-950/60 px-3 py-2 text-xs text-emerald-100">
-          <span>📱 세션 {inviteCode} 연결됨 · 스캔 결과가 PC에 즉시 반영됩니다</span>
+        <div className="flex items-center justify-between border-b border-[#52b788]/40 bg-[#eefbf2] px-3 py-2 text-xs font-semibold text-[#1b6b46]">
+          <span>📱 실시간 세션 {inviteCode} 연결됨 · 스캔 결과가 PC에 바로 반영돼요</span>
           <button
             onClick={() => setScanOpen(true)}
-            className="flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 font-bold text-slate-950"
+            className="flex items-center gap-1 rounded-xl bg-[#52b788] px-2.5 py-1 font-bold text-white"
           >
             <Camera className="h-3.5 w-3.5" /> 바로 스캔
           </button>
@@ -229,7 +246,7 @@ export const App: React.FC = () => {
 
             {viewMode === 'split' && (
               <div className="grid h-full w-full grid-cols-1 grid-rows-2 lg:grid-cols-2 lg:grid-rows-1">
-                <div className="h-full w-full border-b border-slate-800 lg:border-b-0 lg:border-r">
+                <div className="h-full w-full border-b border-[#e6dccf] lg:border-b-0 lg:border-r">
                   <FloorPlan2D ref={floor2DRef} />
                 </div>
                 <div className="h-full w-full">
@@ -276,7 +293,7 @@ export const App: React.FC = () => {
       />
 
       {toastMsg && (
-        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-emerald-500/50 bg-slate-900/95 px-4 py-2.5 text-xs font-semibold text-emerald-200 shadow-2xl backdrop-blur">
+        <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-2xl border border-[#ffc8dd] bg-[#fffdf9] px-4 py-2.5 text-xs font-extrabold text-[#d64572] shadow-xl">
           {toastMsg}
         </div>
       )}

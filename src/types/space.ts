@@ -11,6 +11,7 @@ export type SwingDirection = 'inward' | 'outward';
 export type HingeSide = 'left' | 'right';
 
 export type ItemCategory =
+  | 'decor'
   | 'desks'
   | 'chairs'
   | 'living'
@@ -74,6 +75,28 @@ export type MeshArchetype =
   | 'ceiling-light'
   | 'pendant-light'
   | 'spotlight'
+  | 'pc-tower'
+  | 'laptop'
+  | 'keyboard-pad'
+  | 'speakers'
+  | 'desk-lamp'
+  | 'book-stack'
+  | 'book-row'
+  | 'mug-cup'
+  | 'mini-plant'
+  | 'microwave'
+  | 'coffee-machine'
+  | 'toaster'
+  | 'mini-fridge'
+  | 'rug-rect'
+  | 'rug-round'
+  | 'beanbag'
+  | 'wall-poster'
+  | 'wall-shelf'
+  | 'neon-sign'
+  | 'standing-mirror'
+  | 'guitar-stand'
+  | 'cat-bed'
   | 'pillar'
   | 'custom-box';
 
@@ -94,6 +117,8 @@ export interface CatalogItem {
   accentColor?: string;
   description?: string;
   tags?: string[];
+  /** Automatically snaps onto top of desks/tables/shelves/counters when moved */
+  stackable?: boolean;
 }
 
 export interface PlacedItem {
@@ -119,6 +144,10 @@ export interface PlacedItem {
   color: string;
   accentColor?: string;
   locked?: boolean;
+  /** True when a chair is tucked neatly underneath a desk/table */
+  tuckedIn?: boolean;
+  /** ID of the desk/table this chair is tucked into */
+  tuckedDeskId?: string;
 }
 
 export interface WallOpening {

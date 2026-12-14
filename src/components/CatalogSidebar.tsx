@@ -3,10 +3,11 @@ import { CATEGORY_META, FURNITURE_CATALOG } from '../data/catalog';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { DoorType, ItemCategory } from '../types/space';
 import { formatLength } from '../utils/geometry';
-import { Search, Plus, DoorOpen, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
+import { SmartNumberInput } from './SmartNumberInput';
+import { Search, Plus, DoorOpen, SlidersHorizontal, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 
 export const CatalogSidebar: React.FC = () => {
-  const [activeCategory, setActiveCategory] = useState<ItemCategory>('desks');
+  const [activeCategory, setActiveCategory] = useState<ItemCategory>('decor');
   const [query, setQuery] = useState('');
   const [placeName, setPlaceName] = useState('');
   const [showCustomForm, setShowCustomForm] = useState(false);
@@ -15,7 +16,7 @@ export const CatalogSidebar: React.FC = () => {
   const [customW, setCustomW] = useState(120);
   const [customD, setCustomD] = useState(60);
   const [customH, setCustomH] = useState(75);
-  const [customColor, setCustomColor] = useState('#60a5fa');
+  const [customColor, setCustomColor] = useState('#ffc8dd');
 
   const unit = usePlannerStore((s) => s.unit);
   const addItemFromCatalog = usePlannerStore((s) => s.addItemFromCatalog);
@@ -56,17 +57,17 @@ export const CatalogSidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/95 text-slate-100">
+    <aside className="flex h-full w-76 shrink-0 flex-col border-r border-[#e6dccf] bg-[#fffdf9] text-[#3d352e]">
       {/* Search & Optional Item Name */}
-      <div className="space-y-2 border-b border-slate-800 p-3">
+      <div className="space-y-2 border-b border-[#efe7dc] bg-[#faf6f0]/70 p-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#a39484]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="책상, 의자, 소파, TV, 냉장고 검색..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+            placeholder="PC, 책, 전자레인지, 냉장고, 러그 검색..."
+            className="w-full rounded-2xl border border-[#e3d9cc] bg-white py-2 pl-9 pr-3 text-xs font-medium text-[#3d352e] placeholder:text-[#a89a8b] focus:border-[#ff8fab] focus:ring-2 focus:ring-[#ff8fab]/20 focus:outline-none"
           />
         </div>
         <div>
@@ -74,24 +75,24 @@ export const CatalogSidebar: React.FC = () => {
             type="text"
             value={placeName}
             onChange={(e) => setPlaceName(e.target.value)}
-            placeholder="배치할 이름 입력 (비우면 책상 1, 의자 1...)"
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-950/80 px-2.5 py-1.5 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+            placeholder="🏷️ 배치할 이름 (비우면 책상 1, 의자 1...)"
+            className="w-full rounded-xl border border-[#e8dfd3] bg-white/85 px-2.5 py-1.5 text-[11px] text-[#3d352e] placeholder:text-[#a89a8b] focus:border-[#ff8fab] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Doors & Windows quick add */}
-      <div className="border-b border-slate-800 px-3 py-2.5">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
-          <DoorOpen className="h-3.5 w-3.5 text-amber-400" />
-          <span>문 · 창문 추가 (열림 반경 지원)</span>
+      <div className="border-b border-[#efe7dc] px-3 py-2.5">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-[#7a6d60]">
+          <DoorOpen className="h-3.5 w-3.5 text-[#e29578]" />
+          <span>문 · 창문 배치</span>
         </div>
         <div className="flex flex-wrap gap-1">
           {doorButtons.map((btn) => (
             <button
               key={btn.type}
               onClick={() => addOpening(btn.type)}
-              className="rounded-md border border-slate-700/80 bg-slate-800/80 px-2 py-1 text-[11px] text-slate-200 transition hover:border-blue-500/60 hover:bg-blue-600/20 hover:text-white"
+              className="rounded-xl border border-[#e6dccf] bg-[#faf6f0] px-2.5 py-1 text-[11px] font-semibold text-[#5c5046] transition hover:border-[#ff8fab] hover:bg-[#fff0f5] hover:text-[#d64572]"
             >
               + {btn.label}
             </button>
@@ -100,94 +101,85 @@ export const CatalogSidebar: React.FC = () => {
       </div>
 
       {/* Custom dimension item creator */}
-      <div className="border-b border-slate-800 px-3 py-2">
+      <div className="border-b border-[#efe7dc] px-3 py-2">
         <button
           onClick={() => setShowCustomForm((v) => !v)}
-          className="flex w-full items-center justify-between text-xs font-medium text-blue-400 hover:text-blue-300"
+          className="flex w-full items-center justify-between text-xs font-bold text-[#d64572] hover:text-[#b8325b]"
         >
           <span className="flex items-center gap-1.5">
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            원하는 치수로 커스텀 가구 추가
+            내 맘대로 치수 맞춤 가구 만들기
           </span>
           {showCustomForm ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
         </button>
 
         {showCustomForm && (
-          <form onSubmit={handleAddCustom} className="mt-2.5 space-y-2 rounded-lg bg-slate-950/70 p-2.5 text-xs">
+          <form
+            onSubmit={handleAddCustom}
+            className="mt-2.5 space-y-2 rounded-2xl border border-[#f0e6da] bg-[#faf6f0] p-2.5 text-xs"
+          >
             <input
               type="text"
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
               placeholder="이름 (비우면 커스텀 가구 1...)"
-              className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+              className="w-full rounded-xl border border-[#e3d9cc] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3d352e] focus:border-[#ff8fab] focus:outline-none"
             />
             <div className="grid grid-cols-3 gap-1.5">
-              <label className="block">
-                <span className="text-[10px] text-slate-400">가로(cm)</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={1000}
-                  value={customW}
-                  onChange={(e) => setCustomW(Number(e.target.value))}
-                  className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-slate-400">세로(cm)</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={1000}
-                  value={customD}
-                  onChange={(e) => setCustomD(Number(e.target.value))}
-                  className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
-                />
-              </label>
-              <label className="block">
-                <span className="text-[10px] text-slate-400">높이(cm)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={500}
-                  value={customH}
-                  onChange={(e) => setCustomH(Number(e.target.value))}
-                  className="mt-0.5 w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs"
-                />
-              </label>
+              <SmartNumberInput
+                label="가로(cm)"
+                value={customW}
+                min={8}
+                max={1200}
+                onChange={(v) => setCustomW(v)}
+              />
+              <SmartNumberInput
+                label="세로(cm)"
+                value={customD}
+                min={4}
+                max={1200}
+                onChange={(v) => setCustomD(v)}
+              />
+              <SmartNumberInput
+                label="높이(cm)"
+                value={customH}
+                min={1}
+                max={500}
+                onChange={(v) => setCustomH(v)}
+              />
             </div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 pt-1">
               <input
                 type="color"
                 value={customColor}
                 onChange={(e) => setCustomColor(e.target.value)}
-                className="h-7 w-10 cursor-pointer rounded border border-slate-700 bg-transparent"
+                className="h-8 w-11 cursor-pointer rounded-lg border border-[#e3d9cc] bg-white p-0.5"
               />
               <button
                 type="submit"
-                className="flex-1 rounded-md bg-blue-600 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                className="flex-1 rounded-xl bg-gradient-to-r from-[#ff7597] to-[#ff9770] py-1.5 text-xs font-bold text-white shadow-xs hover:opacity-95"
               >
-                배치하기
+                방에 놓기
               </button>
             </div>
           </form>
         )}
       </div>
 
-      {/* Category grid */}
+      {/* Category Pill Tabs */}
       {!query && (
-        <div className="grid grid-cols-2 gap-1 border-b border-slate-800 p-2">
+        <div className="grid grid-cols-2 gap-1.5 border-b border-[#efe7dc] bg-[#faf6f0]/50 p-2.5">
           {CATEGORY_META.map((cat) => (
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[11px] font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-left text-[11px] font-bold transition ${
                 activeCategory === cat.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-slate-800/60 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-gradient-to-r from-[#ff8fab] to-[#ffa69e] text-white shadow-xs'
+                  : 'border border-[#ebe2d6] bg-white text-[#6e6053] hover:border-[#ffb5a7] hover:bg-[#fff7f9]'
               }`}
             >
-              <span>{cat.emoji}</span>
+              <span className="text-sm">{cat.emoji}</span>
               <span className="truncate">{cat.label}</span>
             </button>
           ))}
@@ -197,7 +189,7 @@ export const CatalogSidebar: React.FC = () => {
       {/* Catalog Items List */}
       <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
         {filteredItems.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">검색 결과가 없습니다.</p>
+          <p className="py-8 text-center text-xs text-[#9c8c7c]">찾으시는 소품·가구가 없어요.</p>
         ) : (
           filteredItems.map((item) => (
             <button
@@ -206,17 +198,33 @@ export const CatalogSidebar: React.FC = () => {
                 addItemFromCatalog(item, { customName: placeName });
                 if (placeName.trim()) setPlaceName('');
               }}
-              className="group flex w-full items-center gap-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-2 text-left transition hover:border-blue-500/60 hover:bg-slate-800/80"
+              className="group flex w-full items-center gap-2.5 rounded-2xl border border-[#ece3d8] bg-white p-2 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#ff8fab] hover:bg-[#fff9fb] hover:shadow-xs"
             >
               <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 shadow-inner"
+                className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-black/10 shadow-inner"
                 style={{ backgroundColor: item.color }}
               >
-                <Plus className="h-4 w-4 text-slate-900 opacity-0 transition group-hover:opacity-100" />
+                {item.accentColor && (
+                  <span
+                    className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full border border-white/80"
+                    style={{ backgroundColor: item.accentColor }}
+                  />
+                )}
+                <Plus className="h-4 w-4 text-[#3d352e] opacity-0 transition group-hover:opacity-100" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-slate-100">{item.name}</div>
-                <div className="text-[10px] text-slate-400">
+                <div className="flex items-center gap-1">
+                  <span className="truncate text-xs font-bold text-[#3d352e]">{item.name}</span>
+                  {item.stackable && (
+                    <span
+                      title="책상·선반·냉장고 위에 자동으로 올라갑니다"
+                      className="shrink-0 rounded-full bg-[#fff0f5] px-1.5 py-0.2 text-[9px] font-bold text-[#e05780]"
+                    >
+                      <Sparkles className="inline h-2.5 w-2.5" /> 데코
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] font-medium text-[#8c7d6e]">
                   {formatLength(item.width, unit)} × {formatLength(item.depth, unit)} × H
                   {formatLength(item.height, unit)}
                 </div>
